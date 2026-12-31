@@ -43,7 +43,7 @@ struct DrillView: View {
                     fields(d, session, columns: 3)
                     modes(target)
                     entry(d, session, target, isLarge: false)
-                        .frame(maxHeight: isTapping(target) ? min(space.width >= 600 ? 900 : 330, max(230, space.height - 395)) : nil).frame(maxWidth: .infinity)
+                        .frame(maxHeight: isTapping(target) ? min(space.width >= 600 ? 900 : 330, max(230, space.height - 450)) : nil).frame(maxWidth: .infinity)
                     result(d, target)
                 }
                 .footer { HStack(spacing: 8) { again(d); done.frame(width: 112) } }
