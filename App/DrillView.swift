@@ -4,6 +4,7 @@ import SwiftUI
 struct DrillView: View {
     @Environment(Store.self) private var store
     @AppStorage("zonesOnly") private var zonesOnly = false
+    @State var aim = Aim()
     @State private var sheet: DrillSheet?
     @State private var question: Question?
     @State private var note = ""
@@ -22,8 +23,9 @@ struct DrillView: View {
 
     private func content(_ d: Drill, _ session: Session, isNew: Bool, _ space: CGSize) -> some View {
         let target = store.diary.target(d.targetID), number = (session.drills.firstIndex { $0.id == d.id } ?? session.drills.count) + 1
+        let isWide = space.width >= 900 && space.width > space.height, side = min(460, space.width * 0.37)
         return Group {
-            if space.width >= 900, space.width > space.height {
+            if isWide {
                 // an iPad on its side: the target takes the whole height
                 HStack(spacing: 0) {
                     entry(d, session, target, isLarge: true).frame(maxWidth: .infinity, maxHeight: .infinity).padding(.leading, 20).padding(.vertical, 12)
@@ -35,7 +37,7 @@ struct DrillView: View {
                     .footer {
                         VStack(spacing: 8) { again(d); done }
                     }
-                    .frame(width: min(460, space.width * 0.37))
+                    .frame(width: side)
                 }
                 .background(Color.ground)
             } else {
@@ -47,6 +49,13 @@ struct DrillView: View {
                     result(d, target)
                 }
                 .footer { HStack(spacing: 8) { again(d); done.frame(width: 112) } }
+            }
+        }
+        // always in the same place, over the fields that are set before shooting
+        .overlay(alignment: isWide ? .topTrailing : .top) {
+            if let target {
+                Magnifier(aim: aim, target: target, shots: d.shots, size: isWide ? CGSize(width: side - 24, height: 260) : CGSize(width: min(space.width - 24, 560), height: 168))
+                    .padding(.horizontal, 12).padding(.top, 2)
             }
         }
         .navigationTitle("Drill \(number)").navigationBarTitleDisplayMode(.inline)
@@ -94,7 +103,7 @@ struct DrillView: View {
 
     @ViewBuilder private func entry(_ d: Drill, _ session: Session, _ target: Target?, isLarge: Bool) -> some View {
         if let target, isTapping(target) {
-            TargetBoard(target: target, shots: d.shots, holeMM: store.diary.gun(store.diary.gun(of: d, in: session))?.holeMM ?? 9) { add($0) }
+            TargetBoard(aim: aim, target: target, shots: d.shots, holeMM: store.diary.gun(store.diary.gun(of: d, in: session))?.holeMM ?? 9) { add($0) }
         } else {
             zonePad(target, isLarge: isLarge)
         }
@@ -303,23 +312,36 @@ struct DrillView: View {
     }
 }
 
-/// The target to tap. A magnifier shows what is under the finger; the shot is placed when the finger is lifted.
+/// Where the finger is on the target now
+@MainActor @Observable final class Aim {
+    struct Spot: Equatable { var shot: Shot, x: Double, y: Double, board: CGSize }
+    var spot: Spot?
+}
+
+/// The target to tap. The shot is placed when the finger is lifted.
 struct TargetBoard: View {
+    let aim: Aim
     let target: Target
     let shots: [Shot]
     var holeMM = 9.0
     let place: (Shot) -> Void
+    /// Goes back to nil by itself, also when the system takes the touch away
     @GestureState private var finger: CGPoint?
 
     var body: some View {
         TargetPicture(target: target, shots: shots)
+            .overlay { Cross(aim: aim) }
             .overlay {
                 GeometryReader { space in
                     Color.clear.contentShape(.rect)
                         .gesture(DragGesture(minimumDistance: 0)
                             .updating($finger) { value, state, _ in state = value.location }
                             .onEnded { value in if let shot = shot(at: value.location, space.size) { place(shot) } })
-                    if let finger, let shot = shot(at: finger, space.size) { magnifier(shot, finger, space.size) }
+                        .onChange(of: finger) { _, finger in
+                            aim.spot = finger.flatMap { point in
+                                shot(at: point, space.size).map { Aim.Spot(shot: $0, x: point.x / space.size.width, y: point.y / space.size.height, board: space.size) }
+                            }
+                        }
                 }
             }
             .clipShape(.rect(cornerRadius: 16))
@@ -332,24 +354,57 @@ struct TargetBoard: View {
         guard (0...1).contains(x), (0...1).contains(y) else { return nil }
         return Shot(zone: target.zone(x: x, y: y, holeMM: holeMM), x: x, y: y)
     }
+}
 
-    private func magnifier(_ shot: Shot, _ finger: CGPoint, _ size: CGSize) -> some View {
-        let side: CGFloat = 124, zoom: CGFloat = 2.2
-        return ZStack {
-            TargetPicture(target: target, shots: shots, dot: 13 * zoom).frame(width: size.width * zoom, height: size.height * zoom)
-                .offset(x: (size.width / 2 - finger.x) * zoom, y: (size.height / 2 - finger.y) * zoom)
-            Circle().strokeBorder(Color.white, lineWidth: 2).background(Circle().fill(Color.orange.opacity(0.6))).frame(width: 20, height: 20)
+/// The dot under the finger. The finger hides it, so two lines across the target show where it is.
+private struct Cross: View {
+    let aim: Aim
+
+    var body: some View {
+        if let spot = aim.spot {
+            Canvas { context, size in
+                let x = spot.x * size.width, y = spot.y * size.height
+                var lines = Path()
+                lines.move(to: CGPoint(x: x, y: 0)); lines.addLine(to: CGPoint(x: x, y: size.height))
+                lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: size.width, y: y))
+                context.stroke(lines, with: .color(.black.opacity(0.35)), lineWidth: 3)
+                context.stroke(lines, with: .color(.orange), lineWidth: 1.5)
+                let dot = CGRect(x: x - 6, y: y - 6, width: 12, height: 12)
+                context.fill(Path(ellipseIn: dot.insetBy(dx: -2, dy: -2)), with: .color(.white))
+                context.fill(Path(ellipseIn: dot), with: .color(Color(hex: 0xFF5A1F)))
+            }
+            .allowsHitTesting(false)
         }
-        .frame(width: side, height: side).clipShape(.circle)
-        .overlay(Circle().strokeBorder(Color.orange, lineWidth: 3))
-        .overlay(alignment: .bottom) {
-            Text(shot.zone == 0 ? "mimo" : shot.symbol).font(.number(22)).foregroundStyle(Color.onOrange)
-                .padding(.horizontal, 12).padding(.vertical, 2).background(Color.orange, in: .capsule)
+    }
+}
+
+/// The part of the target under the finger, larger. It stays in one place while the finger moves.
+struct Magnifier: View {
+    let aim: Aim
+    let target: Target
+    let shots: [Shot]
+    let size: CGSize
+    private let zoom: CGFloat = 2.4
+
+    var body: some View {
+        if let spot = aim.spot {
+            let width = spot.board.width * zoom, height = spot.board.height * zoom
+            ZStack {
+                Color.raised
+                TargetPicture(target: target, shots: shots, dot: 13 * zoom, shows: false).frame(width: width, height: height)
+                    .offset(x: (0.5 - spot.x) * width, y: (0.5 - spot.y) * height)
+                Circle().fill(Color(hex: 0xFF5A1F).opacity(0.55)).overlay(Circle().strokeBorder(Color.white, lineWidth: 2)).frame(width: 24, height: 24)
+                Circle().fill(Color.white).frame(width: 4, height: 4)
+            }
+            .frame(width: size.width, height: size.height).clipShape(.rect(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.orange, lineWidth: 3))
+            .overlay(alignment: .topLeading) {
+                Text(spot.shot.zone == 0 ? "mimo" : spot.shot.symbol).font(.number(32)).foregroundStyle(Color.onOrange)
+                    .padding(.horizontal, 14).padding(.vertical, 2).background(Color.orange, in: .capsule).padding(10)
+            }
+            .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+            .allowsHitTesting(false).accessibilityHidden(true)
         }
-        // in the corner away from the finger
-        .position(x: finger.x < size.width / 2 ? size.width - side / 2 - 6 : side / 2 + 6,
-                  y: finger.y < side + 30 ? size.height - side / 2 - 6 : side / 2 + 6)
-        .allowsHitTesting(false)
     }
 }
 
