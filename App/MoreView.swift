@@ -18,10 +18,13 @@ struct MoreView: View {
                     if store.shows(.papers) { Line(); link("Doklady a platnosti", store.diary.papers.first.map { _ in count(store.diary.papers.count) } ?? "zbrojní oprávnění, prohlídka") { PapersView() } }
                 }
                 Heading("Data")
-                Card(padding: 2) { link("Excel a záloha", "načíst, exportovat, zálohovat") { DataView() } }
+                Card(padding: 2) {
+                    link("Excel a záloha", "načíst, exportovat, zálohovat") { DataView() }; Line()
+                    link("Synchronizace", store.sync.isOn ? "zapnutá" : "iPhone a iPad") { SyncView() }
+                }
                 Heading("Aplikace")
                 Card(padding: 6) {
-                    Toggle("Zámek Face ID", isOn: Binding(get: { isLockOn }, set: { new in
+                    Toggle(Lock.name, isOn: Binding(get: { isLockOn }, set: { new in
                         Task { if await Lock.ask(new ? "Zapnout zámek deníku" : "Vypnout zámek deníku") { isLockOn = new } }
                     }))
                     .tint(Color.orange).frame(minHeight: 48)
@@ -34,7 +37,7 @@ struct MoreView: View {
                     Line()
                     link("Zobrazené části", store.hidden.isEmpty ? "vše" : "\(store.hidden.count) skryto") { PartsView() }
                 }
-                Text("Soustřel \u{2013} střelecký deník. Verze \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")). Deník je jen v tomto telefonu, aplikace nic nikam neposílá.")
+                Text("Soustřel \u{2013} střelecký deník. Verze \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")). \(store.sync.isOn ? "Deník je v tomto zařízení a ve složce, kterou jsi vybral." : "Deník je jen v tomto zařízení, aplikace nic nikam neposílá.")")
                     .font(.text(14)).foregroundStyle(Color.dim).padding(.horizontal, 4)
             }
             .tabRoot("Více")
@@ -164,7 +167,7 @@ struct PapersView: View {
                    delete: isNew ? nil : { store.remove(\.papers, paper) }) { $item in
                 Section {
                     TextRow("Název", $item.name)
-                    DatePicker("Platí do", selection: $item.until, displayedComponents: .date).foregroundStyle(Color.dim)
+                    DateRow("Platí do", $item.until)
                     Picker("Připomenout", selection: $item.days) { ForEach([14, 30, 60, 90, 180], id: \.self) { Text(Num.count($0, "den", "dny", "dní") + " předem").tag($0) } }.foregroundStyle(Color.dim)
                     NoteRow("Poznámka", $item.notes)
                 }
@@ -225,7 +228,7 @@ struct DataView: View {
             Card(spacing: 10, padding: 14) {
                 ShareLink(item: BackupFile(diary: store.diary, photos: store.backupPhotos.map(store.url)), preview: SharePreview("Soustrel_zaloha.zip")) { Text("Uložit zálohu") }.buttonStyle(Second()).disabled(store.diary.isEmpty)
                 Button("Obnovit ze zálohy") { pick(.backup) }.buttonStyle(Second())
-                Text("V záloze je celý deník i s fotkami. Ulož si ji mimo telefon, třeba do iCloud Drive.").font(.text(14)).foregroundStyle(Color.dim)
+                Text("V záloze je celý deník i s fotkami. Ulož si ji mimo toto zařízení, třeba do iCloud Drive.").font(.text(14)).foregroundStyle(Color.dim)
             }
             if store.canGoBack || !store.diary.isEmpty {
                 Heading("Celý deník")
@@ -241,11 +244,13 @@ struct DataView: View {
         .sheet(item: $found) { found in FoundView(found: found) { replace(found) } }
         .confirmationDialog("Smazat celý deník?", isPresented: $isErasing, titleVisibility: .visible) {
             Button("Smazat všechno", role: .destructive) { attempt("Deník je prázdný.") { try store.replace(with: Diary()) } }
-        } message: { Text("Smaže sezení, zbraně, střelivo i terče. Dokud nenačteš jiný deník, dá se to vrátit.") }
+        } message: { Text("Smaže sezení, zbraně, střelivo i terče. Dokud nenačteš jiný deník, dá se to vrátit.\(everywhere)") }
         .confirmationDialog("Vrátit předchozí deník?", isPresented: $isGoingBack, titleVisibility: .visible) {
             Button("Vrátit") { attempt("Předchozí deník je zpátky.") { try store.goBack() } }
-        } message: { Text("Nahradí to, co je v deníku teď. Stejným tlačítkem se vrátíš zase sem.") }
+        } message: { Text("Nahradí to, co je v deníku teď. Stejným tlačítkem se vrátíš zase sem.\(everywhere)") }
     }
+
+    private var everywhere: String { store.sync.isOn ? " Změna se přenese i do ostatních zařízení." : "" }
 
     private func pick(_ kind: Kind) { message = ""; picking = kind; isPicking = true }
 
@@ -303,7 +308,7 @@ struct FoundView: View {
                         Text("Načte se to tak, jak je to v souboru. Opravit to můžeš v drillu.").font(.text(14)).foregroundStyle(Color.dim)
                     }
                 }
-                if !store.diary.isEmpty { Text("Nahradí to celý deník, který je teď v telefonu.").foregroundStyle(Color.warn).padding(.horizontal, 4) }
+                if !store.diary.isEmpty { Text("Nahradí to celý deník, který je teď v aplikaci\(store.sync.isOn ? ", i v ostatních zařízeních" : "").").foregroundStyle(Color.warn).padding(.horizontal, 4) }
             }
             .footer { Button(store.diary.isEmpty ? "Načíst do deníku" : "Nahradit deník") { use(); dismiss() }.buttonStyle(Main()) }
             .navigationTitle("V souboru je").navigationBarTitleDisplayMode(.inline)

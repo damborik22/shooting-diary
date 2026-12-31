@@ -238,3 +238,47 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(again.sessions.map { again.tally($0, mine: true) }, d.sessions.map { d.tally($0, mine: true) })
     }
 }
+
+final class AmmoChoiceTests: XCTestCase {
+    func testCalibers() {
+        XCTAssertTrue(Caliber.fits("223", ".223 Rem"))
+        XCTAssertTrue(Caliber.fits("9x19", "9 x 19 Luger"))
+        XCTAssertTrue(Caliber.fits("7,62x39", "7.62x39"))
+        XCTAssertTrue(Caliber.fits("", "9x19"))
+        XCTAssertTrue(Caliber.fits("223", "5.56x45"))
+        XCTAssertTrue(Caliber.fits("5,56 x 45 NATO", ".223 Remington"))
+        XCTAssertTrue(Caliber.fits("9 mm Luger", "9x19"))
+        XCTAssertFalse(Caliber.fits("9x18", "9x19"))
+        XCTAssertFalse(Caliber.fits("7.62x39", ".308 Win"))
+        XCTAssertFalse(Caliber.fits("9 mm Browning", "9x19"))
+        XCTAssertFalse(Caliber.fits(".22 WMR", ".22 LR"))
+        XCTAssertFalse(Caliber.fits("22", "223"))
+        XCTAssertFalse(Caliber.fits("9x19", ".223"))
+    }
+
+    func testCatalogue() {
+        XCTAssertEqual(Set(Caliber.all.map(\.name)).count, Caliber.all.count)
+        // every name means its own caliber
+        for caliber in Caliber.all { for name in [caliber.name] + caliber.others { XCTAssertEqual(Caliber.known(name)?.name, caliber.name, name) } }
+        XCTAssertNil(Caliber.known("6 ARC"))
+        XCTAssertTrue(Caliber.fits("6 ARC", "6 ARC"))
+        XCTAssertEqual(Caliber.choices(for: Gun(caliber: "223")), [".223 Rem", "5,56x45"])
+        XCTAssertEqual(Caliber.choices(for: Gun(caliber: "6 ARC")), ["6 ARC"])
+        XCTAssertEqual(Gun(caliber: "12/70").holeMM, 18.5)
+        XCTAssertEqual(Gun(caliber: "5,56x45").holeMM, 5.56, accuracy: 0.01)
+        XCTAssertEqual(Caliber.all.filter { $0.matches("luger") }.map(\.name), ["9x19"])
+    }
+
+    /// A session with a rifle that has no ammunition in stock: the pistol's is offered too, together with the pistol
+    func testAmmoForAnotherGun() {
+        var diary = Diary()
+        let rifle = Gun(code: "R", caliber: "223"), pistol = Gun(code: "P", caliber: "9x19")
+        diary.guns = [rifle, pistol]
+        diary.ammo = [Ammo(code: "N1", caliber: "9x19", count: 50), Ammo(code: "N2", caliber: "12/70", count: 10), Ammo(code: "N3", caliber: "9x19", count: 0)]
+        XCTAssertTrue(diary.lots(for: rifle.id).isEmpty)
+        let others = diary.otherLots(for: rifle.id)
+        XCTAssertEqual(others.map(\.gun?.code), ["P", nil])
+        XCTAssertEqual(others.map { $0.lots.map(\.code) }, [["N1"], ["N2"]])
+        XCTAssertEqual(diary.lots(for: pistol.id).map(\.code), ["N1"])
+    }
+}

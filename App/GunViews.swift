@@ -8,7 +8,7 @@ struct GunsView: View {
     var body: some View {
         let loose = store.diary.gear.filter { store.diary.gun($0.gunID) == nil }
         NavigationStack {
-            Page {
+            Page(width: Columns.fullWidth) {
                 Title("Zbraně") { Button("Přidat zbraň", systemImage: "plus") { newGun = Gun() } }
                 if store.diary.guns.isEmpty {
                     Card(spacing: 10) {
@@ -17,7 +17,9 @@ struct GunsView: View {
                         Button("Přidat zbraň") { newGun = Gun() }.buttonStyle(Main())
                     }
                 }
-                ForEach(store.diary.guns) { gun in NavigationLink(value: gun.id) { card(gun) }.buttonStyle(.plain) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 14, alignment: .top)], spacing: 14) {
+                    ForEach(store.diary.guns) { gun in NavigationLink(value: gun.id) { card(gun) }.buttonStyle(.plain) }
+                }
                 if store.shows(.gear) {
                     Heading("Příslušenství bez zbraně") { Button("Přidat") { gear = Gear(code: store.diary.nextGearCode, bought: Date()) } }
                     if !loose.isEmpty { GearRows(items: loose) { gear = $0 } }
@@ -68,47 +70,50 @@ struct GunView: View {
         let diary = store.diary, sums = diary.sums(gun), care = diary.upkeep.filter { $0.gunID == id }.sorted { $0.date > $1.date }
         let gear = diary.gear.filter { $0.gunID == id }.sorted { ($0.price ?? 0) > ($1.price ?? 0) }, mine = diary.tally(gun: id, mine: true), jams = diary.jams(gun: id)
         let isCleanToday = care.contains { Calendar.current.isDateInToday($0.date) && $0.kind == "čištění" }
-        return Page(spacing: 12) {
-            Card(spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(Num.text(sums.sinceCleaning)).font(.number(44))
-                    Text(sums.cleaned.map { "ran od čištění \(Dates.short($0))" } ?? "ran, zatím bez čištění").foregroundStyle(Color.dim)
+        return Page(spacing: 12, width: Columns.fullWidth) {
+            Columns(spacing: 12) { Side(spacing: 12) {
+                Card(spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(Num.text(sums.sinceCleaning)).font(.number(44))
+                        Text(sums.cleaned.map { "ran od čištění \(Dates.short($0))" } ?? "ran, zatím bez čištění").foregroundStyle(Color.dim)
+                    }
+                    if let interval = sums.interval, interval > 0 {
+                        Meter(part: Double(sums.sinceCleaning) / Double(interval), color: sums.state.color)
+                        HStack { Text("Brzy od \(Num.text(Int((Double(interval) * 0.8).rounded(.up))))"); Spacer(); Text("Po termínu od \(Num.text(interval))") }.font(.text(14)).foregroundStyle(Color.dim)
+                    }
+                    Button(isCleanToday ? "Dnes vyčištěno" : "Vyčištěno dnes") { store.put(\.upkeep, Upkeep(gunID: id)) }.buttonStyle(Main()).disabled(isCleanToday)
                 }
-                if let interval = sums.interval, interval > 0 {
-                    Meter(part: Double(sums.sinceCleaning) / Double(interval), color: sums.state.color)
-                    HStack { Text("Brzy od \(Num.text(Int((Double(interval) * 0.8).rounded(.up))))"); Spacer(); Text("Po termínu od \(Num.text(interval))") }.font(.text(14)).foregroundStyle(Color.dim)
-                }
-                Button(isCleanToday ? "Dnes vyčištěno" : "Vyčištěno dnes") { store.put(\.upkeep, Upkeep(gunID: id)) }.buttonStyle(Main()).disabled(isCleanToday)
-            }
-            Heading("Střelba")
-            Card(padding: 2) {
-                Fact("Ran celkem", Num.text(sums.rounds)); Line()
-                Fact("Moje rány", Num.text(mine.rounds))
-                if let average = mine.average { Line(); Fact("Můj průměr na ránu", Num.text(average, digits: 2, always: true)) }
-                if store.shows(.jams) { Line(); Fact("Závady", jams.isEmpty ? "žádné" : Jam.text(jams), jams.isEmpty ? .ink : .warn) }
-            }
-            Heading("Údržba") { Button("Přidat servis") { upkeep = Upkeep(gunID: id, kind: "servis") } }
-            if !care.isEmpty { Rows(items: care) { item in Button { upkeep = item } label: { Fact(Dates.short(item.date), item.what.isEmpty ? item.kind : item.what) }.buttonStyle(.plain) } }
-            if store.shows(.costs) {
-                Heading("Náklady")
+                Heading("Střelba")
                 Card(padding: 2) {
-                    Fact("Zbraň", Num.crowns(gun.price ?? 0)); Line()
-                    Fact("Příslušenství", Num.crowns(sums.gear)); Line()
-                    Fact("Údržba", Num.crowns(sums.upkeep)); Line()
-                    Fact("Celkem", Num.crowns(sums.total))
+                    Fact("Ran celkem", Num.text(sums.rounds)); Line()
+                    Fact("Moje rány", Num.text(mine.rounds))
+                    if let average = mine.average { Line(); Fact("Můj průměr na ránu", Num.text(average, digits: 2, always: true)) }
+                    if store.shows(.jams) { Line(); Fact("Závady", jams.isEmpty ? "žádné" : Jam.text(jams), jams.isEmpty ? .ink : .warn) }
                 }
-            }
-            if store.shows(.gear) {
-                Heading("Příslušenství") { Button("Přidat") { self.gear = Gear(code: diary.nextGearCode, bought: Date(), gunID: id) } }
-                if !gear.isEmpty { GearRows(items: gear) { self.gear = $0 } }
-            }
-            if !gun.serial.isEmpty || !gun.notes.isEmpty {
-                Heading("O zbrani")
-                Card(spacing: 8, padding: 10) {
-                    if !gun.serial.isEmpty { Fact("Výrobní číslo", gun.serial) }
-                    if !gun.notes.isEmpty { Text(gun.notes) }
+                Heading("Údržba") { Button("Přidat servis") { upkeep = Upkeep(gunID: id, kind: "servis") } }
+                if !care.isEmpty { Rows(items: care) { item in Button { upkeep = item } label: { Fact(Dates.short(item.date), item.what.isEmpty ? item.kind : item.what) }.buttonStyle(.plain) } }
+            }; Side(spacing: 12) {
+                if store.shows(.costs) {
+                    Heading("Náklady")
+                    Card(padding: 2) {
+                        Fact("Zbraň", Num.crowns(gun.price ?? 0)); Line()
+                        Fact("Příslušenství", Num.crowns(sums.gear)); Line()
+                        Fact("Údržba", Num.crowns(sums.upkeep)); Line()
+                        Fact("Celkem", Num.crowns(sums.total))
+                    }
                 }
-            }
+                if store.shows(.gear) {
+                    Heading("Příslušenství") { Button("Přidat") { self.gear = Gear(code: diary.nextGearCode, bought: Date(), gunID: id) } }
+                    if !gear.isEmpty { GearRows(items: gear) { self.gear = $0 } }
+                }
+                if !gun.serial.isEmpty || !gun.notes.isEmpty {
+                    Heading("O zbrani")
+                    Card(spacing: 8, padding: 10) {
+                        if !gun.serial.isEmpty { Fact("Výrobní číslo", gun.serial) }
+                        if !gun.notes.isEmpty { Text(gun.notes) }
+                    }
+                }
+            } }
         }
         .navigationTitle(gun.name).navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Upravit") { editing = gun } }
@@ -142,7 +147,7 @@ struct GunEditor: View {
             store.put(\.guns, gun)
             saved(gun)
         }, delete: isNew ? nil : { store.remove(\.guns, gun) }, warning: count == 0 ? "" : "Zbraň je v \(count) sezeních. Zůstanou v deníku, ale bez zbraně.") { $gun in
-            Section { TextRow("Výrobce", $gun.maker); TextRow("Model", $gun.model); TextRow("Ráže", $gun.caliber); TextRow("Výrobní číslo", $gun.serial) }
+            Section { TextRow("Výrobce", $gun.maker); TextRow("Model", $gun.model); CaliberRow(text: $gun.caliber); TextRow("Výrobní číslo", $gun.serial) }
             Section {
                 NumberRow("Čistit po", $gun.cleaningInterval, unit: "ranách")
                 NumberRow("Rány před deníkem", Binding(get: { gun.roundsBefore == 0 ? nil : gun.roundsBefore }, set: { gun.roundsBefore = max(0, $0 ?? 0) }))
@@ -177,7 +182,7 @@ struct UpkeepEditor: View {
                warning: "Počítadlo ran od čištění se vrátí k předchozí údržbě.") { $item in
             Section {
                 GunRow(guns: store.diary.guns, id: $item.gunID)
-                DatePicker("Datum", selection: $item.date, displayedComponents: .date).foregroundStyle(Color.dim)
+                DateRow("Datum", $item.date)
                 PickRow("Typ", $item.kind, Upkeep.kinds); TextRow("Co se dělalo", $item.what)
             } footer: { Text("Každá údržba vynuluje počítadlo ran od čištění.") }
             Section { TextRow("Díly", $item.parts); NumberRow("Cena", $item.price, unit: "Kč"); TextRow("Provedl", $item.who); NoteRow("Poznámka", $item.notes) }

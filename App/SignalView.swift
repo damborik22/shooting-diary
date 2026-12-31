@@ -31,7 +31,7 @@ struct SignalView: View {
                     Stepper(value: $repeats, in: 1...20) { Fact("Opakování", "\(repeats)×") }
                 }
                 .disabled(run != nil).opacity(run == nil ? 1 : 0.5)
-                Text("Signál zazní i se ztlumeným telefonem. Hlasitost nastav tak, abys ho slyšel přes chrániče.").font(.text(14)).foregroundStyle(Color.dim)
+                Text("Signál zazní i se ztlumeným zvukem. Hlasitost nastav tak, abys ho slyšel přes chrániče.").font(.text(14)).foregroundStyle(Color.dim)
                 if limit > 0 { Button("Zapsat limit \(Num.text(limit)) s jako čas drillu") { useTime(limit); dismiss() }.buttonStyle(Second()) }
             }
             .footer { Button(run == nil ? "Spustit" : "Zastavit") { run == nil ? start() : stop() }.buttonStyle(Main()) }

@@ -76,6 +76,7 @@ struct Target: Codable, Equatable, Identifiable {
 extension Gun {
     /// Width of the hole in paper, from calibers such as "9x19", ".223" or "7,62x39"
     var holeMM: Double {
+        if let hole = Caliber.known(caliber)?.hole { return hole }
         let digits = caliber.replacingOccurrences(of: ",", with: ".").drop { !$0.isNumber && $0 != "." }.prefix { $0.isNumber || $0 == "." }
         guard let size = Double(digits), size > 0 else { return 9 }
         // .22 and 223 are parts of an inch, 9 and 7.62 are millimetres

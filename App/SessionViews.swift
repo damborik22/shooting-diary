@@ -12,11 +12,7 @@ struct SessionEditor: View {
     var body: some View {
         NavigationStack {
             Page(spacing: 12) {
-                HStack {
-                    Text(session.code).foregroundStyle(Color.dim)
-                    Spacer()
-                    DatePicker("Datum", selection: $session.date, displayedComponents: .date).labelsHidden().font(nil).fixedSize()
-                }
+                DateRow(session.code, $session.date)
                 .padding(.horizontal, 4)
                 Heading("Místo")
                 Flow {
@@ -75,6 +71,11 @@ struct SessionEditor: View {
                 Menu {
                     ForEach(store.diary.lots(for: session.gunID)) { lot in
                         Button { session.ammoID = lot.id } label: { Text("\(lot.title), \(lot.code), \(Num.text(store.diary.left(lot))) ks") }
+                    }
+                    ForEach(store.diary.otherLots(for: session.gunID), id: \.lots.first?.id) { group in
+                        Section(group.gun.map { "Pro \($0.name)" } ?? "Jiná ráže") {
+                            ForEach(group.lots) { lot in Button { session.ammoID = lot.id } label: { Text("\(lot.title), \(lot.code), \(Num.text(store.diary.left(lot))) ks") } }
+                        }
                     }
                     Button("Přidat nákup…", systemImage: "plus") { sheet = .ammo }
                     if lot != nil { Button("Bez střeliva ze skladu") { session.ammoID = nil } }
@@ -142,44 +143,47 @@ struct SessionView: View {
 
     private func content(_ s: Session) -> some View {
         let diary = store.diary, mine = diary.tally(s, mine: true), all = diary.tally(s, mine: false), guests = all.rounds - mine.rounds
-        return Page {
-            Text([s.code, s.dry ? "na sucho" : "", diary.place(s.placeID)?.name ?? "", Dates.long(s.date)].filter { !$0.isEmpty }.joined(separator: ", "))
-                .font(.text(15)).foregroundStyle(Color.dim).padding(.horizontal, 4)
-            if !s.drills.isEmpty {
-                Card(spacing: 8, padding: 14) {
-                    HStack(spacing: 8) {
-                        Figure(Num.text(mine.rounds), "ran")
-                        if let average = mine.average {
-                            Figure(Num.text(mine.points), "bodů")
-                            Figure(Num.text(average, digits: 2, always: true), "na ránu")
-                        } else if let rate = mine.hitRate { Figure("\(Int((rate * 100).rounded()))\u{a0}%", "zásahů") }
-                        if store.shows(.costs) { Figure(Num.text(diary.cost(s), digits: 0), "Kč") }
+        return Page(width: Columns.fullWidth) {
+            Columns { Side {
+                Text([s.code, s.dry ? "na sucho" : "", diary.place(s.placeID)?.name ?? "", Dates.long(s.date)].filter { !$0.isEmpty }.joined(separator: ", "))
+                    .font(.text(15)).foregroundStyle(Color.dim).padding(.horizontal, 4)
+                if !s.drills.isEmpty {
+                    Card(spacing: 8, padding: 14) {
+                        HStack(spacing: 8) {
+                            Figure(Num.text(mine.rounds), "ran")
+                            if let average = mine.average {
+                                Figure(Num.text(mine.points), "bodů")
+                                Figure(Num.text(average, digits: 2, always: true), "na ránu")
+                            } else if let rate = mine.hitRate { Figure("\(Int((rate * 100).rounded()))\u{a0}%", "zásahů") }
+                            if store.shows(.costs) { Figure(Num.text(diary.cost(s), digits: 0), "Kč") }
+                        }
+                        if guests > 0 { Text("Tvoje výsledky. Ostatní vystřelili \(Num.rounds(guests)).").font(.text(14)).foregroundStyle(Color.dim) }
                     }
-                    if guests > 0 { Text("Tvoje výsledky. Ostatní vystřelili \(Num.rounds(guests)).").font(.text(14)).foregroundStyle(Color.dim) }
                 }
-            }
-            if s.drills.isEmpty {
-                Card(spacing: 8) { Text("Zatím žádný drill").font(.text(18, .bold)); Text("Zapiš první, na střelnici nebo doma zpětně.").foregroundStyle(Color.dim) }
-            } else {
-                Heading("Drilly") { Text("zásahy a body").foregroundStyle(Color.dim) }
-                Rows(items: s.drills) { drill in
-                    Button { store.open(drill, in: id, isNew: false) } label: { row(drill, s) }.buttonStyle(.plain)
+                if s.drills.isEmpty {
+                    Card(spacing: 8) { Text("Zatím žádný drill").font(.text(18, .bold)); Text("Zapiš první, na střelnici nebo doma zpětně.").foregroundStyle(Color.dim) }
+                } else {
+                    Heading("Drilly") { Text("zásahy a body").foregroundStyle(Color.dim) }
+                    Rows(items: s.drills) { drill in
+                        Button { store.open(drill, in: id, isNew: false) } label: { row(drill, s) }.buttonStyle(.plain)
+                    }
                 }
-            }
-            HStack(spacing: 8) {
-                if let draft = store.draft, draft.sessionID == id, draft.hasContent {
-                    Button("Dopsat rozepsaný drill") { store.path.append(.drill) }.buttonStyle(Second(color: .link, border: .orange))
-                } else if !s.drills.isEmpty {
-                    Button("Znovu stejný") { store.open(store.diary.nextDrill(in: s), in: id, isNew: true) }.buttonStyle(Second(color: .link, border: .orange))
+                HStack(spacing: 8) {
+                    if let draft = store.draft, draft.sessionID == id, draft.hasContent {
+                        Button("Dopsat rozepsaný drill") { store.path.append(.drill) }.buttonStyle(Second(color: .link, border: .orange))
+                    } else if !s.drills.isEmpty {
+                        Button("Znovu stejný") { store.open(store.diary.nextDrill(in: s), in: id, isNew: true) }.buttonStyle(Second(color: .link, border: .orange))
+                    }
+                    Button(s.drills.isEmpty ? "Přidat drill" : "Jiný drill") {
+                        let last = s.drills.last
+                        store.open(Drill(ammoID: last?.ammoID ?? s.ammoID, targetID: last?.targetID ?? s.targetID), in: id, isNew: true)
+                    }
+                    .buttonStyle(Second())
                 }
-                Button(s.drills.isEmpty ? "Přidat drill" : "Jiný drill") {
-                    let last = s.drills.last
-                    store.open(Drill(ammoID: last?.ammoID ?? s.ammoID, targetID: last?.targetID ?? s.targetID), in: id, isNew: true)
-                }
-                .buttonStyle(Second())
-            }
-            if store.shows(.stock) && !s.dry { used(s) }
-            review(s)
+            }; Side {
+                if store.shows(.stock) && !s.dry { used(s) }
+                review(s)
+            } }
         }
         .footer { Button(s.isReviewed ? "Upravit hodnocení" : store.shows(.ratings) ? "Ukončit a zhodnotit" : "Ukončit a doplnit poznámky") { store.keepDraft(); store.path.append(.review(id)) }.buttonStyle(Main()) }
         .navigationTitle(s.goal.isEmpty ? "Sezení" : s.goal).navigationBarTitleDisplayMode(.inline)
@@ -203,7 +207,7 @@ struct SessionView: View {
         return HStack(spacing: 10) {
             Text("\(number)").font(.number(18)).foregroundStyle(Color.dim).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
-                Text(d.name.isEmpty ? "Drill" : d.name).font(.text(16, .semibold)).lineLimit(1)
+                Text(d.name.isEmpty ? "Drill" : d.name).font(.text(16, .semibold)).lineLimit(2)
                 if !details.isEmpty { Text(details).font(.text(14)).foregroundStyle(Color.dim).lineLimit(1) }
             }
             Spacer(minLength: 4)
@@ -260,36 +264,39 @@ struct ReviewView: View {
 
     var body: some View {
         let s = store.binding(id), jams = store.session(id)?.drills.flatMap(\.jams) ?? []
-        Page(spacing: 12) {
-            if store.shows(.ratings) {
-                Card(spacing: 6, padding: 8) {
-                    rate("Soustředění", s.focus); rate("Fyzička", s.fitness); rate("Spokojenost", s.satisfaction)
-                }
-                Heading("Kam šly rány")
-                Card(padding: 12) {
-                    HStack(alignment: .top, spacing: 16) {
-                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 4), count: 3), spacing: 4) {
-                            ForEach(Drift.allCases, id: \.self) { way in arrow(way, s.drift) }
+        Page(spacing: 12, width: Columns.fullWidth) {
+            Columns(spacing: 12) { Side(spacing: 12) {
+                if store.shows(.ratings) {
+                    Card(spacing: 6, padding: 8) {
+                        rate("Soustředění", s.focus); rate("Fyzička", s.fitness); rate("Spokojenost", s.satisfaction)
+                    }
+                    Heading("Kam šly rány")
+                    Card(padding: 12) {
+                        HStack(alignment: .top, spacing: 16) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 4), count: 3), spacing: 4) {
+                                ForEach(Drift.allCases, id: \.self) { way in arrow(way, s.drift) }
+                            }
+                            .frame(width: 140)
+                            Flow(gap: 4) { ForEach(mistakes(s.wrappedValue), id: \.self) { mistake($0, s.mistakes) } }.frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(width: 140)
-                        Flow(gap: 4) { ForEach(mistakes(s.wrappedValue), id: \.self) { mistake($0, s.mistakes) } }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-            }
-            Heading("Jak to šlo")
-            Card(spacing: 12) {
-                NoteRow("Fungovalo", s.worked); Line()
-                NoteRow("Zlepšit", s.improve); Line()
-                NoteRow("Příště", s.next); Line()
-                NoteRow("Poznámky", s.notes)
-                if store.shows(.jams) {
-                    Line()
-                    if !jams.isEmpty { Text("Závady z drillů: \(Jam.text(jams))").font(.text(14)).foregroundStyle(Color.dim) }
-                    NoteRow("Popis závad", s.malfunctions)
+            }; Side(spacing: 12) {
+                Heading("Jak to šlo")
+                Card(spacing: 12) {
+                    NoteRow("Fungovalo", s.worked); Line()
+                    NoteRow("Zlepšit", s.improve); Line()
+                    NoteRow("Příště", s.next); Line()
+                    NoteRow("Poznámky", s.notes)
+                    if store.shows(.jams) {
+                        Line()
+                        if !jams.isEmpty { Text("Závady z drillů: \(Jam.text(jams))").font(.text(14)).foregroundStyle(Color.dim) }
+                        NoteRow("Popis závad", s.malfunctions)
+                    }
                 }
-            }
-            Heading("Fotky")
-            PhotoStrip(photos: s.photos)
+                Heading("Fotky")
+                PhotoStrip(photos: s.photos)
+            } }
         }
         .footer { Button("Hotovo") { store.path = [] }.buttonStyle(Main()) }
         .navigationTitle("Hodnocení").navigationBarTitleDisplayMode(.inline)

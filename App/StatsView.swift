@@ -8,33 +8,36 @@ struct StatsView: View {
         let diary = store.diary, shown = mine || !store.shows(.shooters)
         let total = diary.tally(diary.live.flatMap(\.drills).filter { !shown || $0.shooterID == nil }), averages = diary.averages(mine: shown)
         NavigationStack {
-            Page {
+            Page(width: Columns.fullWidth) {
                 Title("Statistiky")
                 if diary.sessions.isEmpty {
                     Card(spacing: 8) { Text("Zatím není co počítat").font(.text(20, .bold)); Text("Statistiky se objeví po prvním sezení.").foregroundStyle(Color.dim) }
                 }
                 if store.shows(.shooters), !diary.shooters.isEmpty { Switch(options: [(true, "Já"), (false, "Všichni")], value: $mine) }
-                HStack(spacing: 8) {
-                    Figure(Num.text(diary.sessions.count), Num.count(diary.sessions.count, "sezení", "sezení", "sezení").split(separator: "\u{a0}").last.map(String.init) ?? "")
-                    Figure(Num.text(total.rounds), shown ? "mých ran" : "ran")
-                    Figure(total.average.map { Num.text($0, digits: 2, always: true) } ?? "–", "na ránu")
-                }
-                .padding(.horizontal, 4)
-                if diary.sessions.flatMap(\.drills).flatMap(\.shots).contains(where: { $0.x != nil }) {
-                    NavigationLink { ShotsView() } label: {
-                        HStack { Image(systemName: "target"); Text("Všechny rány na jednom terči").font(.text(16, .semibold)); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.dim) }
-                            .padding(16).background(Color.card, in: .rect(cornerRadius: 16)).contentShape(.rect)
+                Columns { Side {
+                    HStack(spacing: 8) {
+                        Figure(Num.text(diary.sessions.count), Num.count(diary.sessions.count, "sezení", "sezení", "sezení").split(separator: "\u{a0}").last.map(String.init) ?? "")
+                        Figure(Num.text(total.rounds), shown ? "mých ran" : "ran")
+                        Figure(total.average.map { Num.text($0, digits: 2, always: true) } ?? "–", "na ránu")
                     }
-                    .buttonStyle(.plain)
-                }
-                if !averages.isEmpty {
-                    Heading("Body na ránu podle vzdálenosti")
-                    Card(spacing: 8, padding: 12) { ForEach(averages, id: \.distance) { bar(Drill.metres($0.distance), $0.tally) } }
-                }
-                guns
-                if store.shows(.shooters), !diary.shooters.isEmpty { shooters }
-                if store.shows(.costs) { spending }
-                if store.shows(.ratings) { ratings }
+                    .padding(.horizontal, 4)
+                    if diary.sessions.flatMap(\.drills).flatMap(\.shots).contains(where: { $0.x != nil }) {
+                        NavigationLink { ShotsView() } label: {
+                            HStack { Image(systemName: "target"); Text("Všechny rány na jednom terči").font(.text(16, .semibold)); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.dim) }
+                                .padding(16).background(Color.card, in: .rect(cornerRadius: 16)).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !averages.isEmpty {
+                        Heading("Body na ránu podle vzdálenosti")
+                        Card(spacing: 8, padding: 12) { ForEach(averages, id: \.distance) { bar(Drill.metres($0.distance), $0.tally) } }
+                    }
+                    guns
+                }; Side {
+                    if store.shows(.shooters), !diary.shooters.isEmpty { shooters }
+                    if store.shows(.costs) { spending }
+                    if store.shows(.ratings) { ratings }
+                } }
             }
             .tabRoot("Statistiky")
         }
@@ -124,27 +127,32 @@ struct ShotsView: View {
     var body: some View {
         let targets = store.diary.targets.filter { target in target.canTap && !store.diary.shots(on: target.id).isEmpty }
         let target = targets.first { $0.id == targetID } ?? targets.max { store.diary.shots(on: $0.id).count < store.diary.shots(on: $1.id).count }
-        Page {
-            Switch(options: [(0, "Vše"), (365, "Rok"), (90, "3 měsíce"), (30, "Měsíc")], value: $days)
-            if let target {
-                let shots = store.diary.shots(on: target.id, gun: gunID, since: days == 0 ? nil : Date(timeIntervalSinceNow: -Double(days) * 86400))
-                if targets.count > 1 { Flow { ForEach(targets) { item in Chip(title: item.name, isOn: item.id == target.id) { targetID = item.id } } } }
-                if store.diary.guns.count > 1 {
-                    Flow {
-                        Chip(title: "Všechny zbraně", isOn: gunID == nil) { gunID = nil }
-                        ForEach(store.diary.guns) { gun in Chip(title: gun.model.isEmpty ? gun.name : gun.model, isOn: gunID == gun.id) { gunID = gun.id } }
+        Page(width: Columns.fullWidth) {
+            Columns(isFlipped: true) { Side {
+                Switch(options: [(0, "Vše"), (365, "Rok"), (90, "3 měsíce"), (30, "Měsíc")], value: $days)
+                if let target {
+                    if targets.count > 1 { Flow { ForEach(targets) { item in Chip(title: item.name, isOn: item.id == target.id) { targetID = item.id } } } }
+                    if store.diary.guns.count > 1 {
+                        Flow {
+                            Chip(title: "Všechny zbraně", isOn: gunID == nil) { gunID = nil }
+                            ForEach(store.diary.guns) { gun in Chip(title: gun.model.isEmpty ? gun.name : gun.model, isOn: gunID == gun.id) { gunID = gun.id } }
+                        }
                     }
                 }
-                TargetPicture(target: target, shots: shots, dot: shots.count > 100 ? 6 : 9, shows: false).clipShape(.rect(cornerRadius: 16))
-                Card(padding: 2) {
-                    Fact("Rány na terči", Num.text(shots.count))
-                    if let group = ShotGroup(shots, on: target) {
-                        Line(); Fact("Střed", group.text.replacingOccurrences(of: "Střed skupiny: ", with: ""))
-                        Line(); Fact("Nejčastěji", group.drift == .center ? "na střed" : "táhneš \(group.drift.name)", group.drift == .center ? .good : .warn)
+            }; Side {
+                if let target {
+                    let shots = store.diary.shots(on: target.id, gun: gunID, since: days == 0 ? nil : Date(timeIntervalSinceNow: -Double(days) * 86400))
+                    TargetPicture(target: target, shots: shots, dot: shots.count > 100 ? 6 : 9, shows: false).clipShape(.rect(cornerRadius: 16))
+                    Card(padding: 2) {
+                        Fact("Rány na terči", Num.text(shots.count))
+                        if let group = ShotGroup(shots, on: target) {
+                            Line(); Fact("Střed", group.text.replacingOccurrences(of: "Střed skupiny: ", with: ""))
+                            Line(); Fact("Nejčastěji", group.drift == .center ? "na střed" : "táhneš \(group.drift.name)", group.drift == .center ? .good : .warn)
+                        }
                     }
+                    Text("Počítají se jen tvoje rány, které jsi zapsal klepnutím do terče.").font(.text(14)).foregroundStyle(Color.dim)
                 }
-                Text("Počítají se jen tvoje rány, které jsi zapsal klepnutím do terče.").font(.text(14)).foregroundStyle(Color.dim)
-            }
+            } }
         }
         .navigationTitle("Všechny rány").navigationBarTitleDisplayMode(.inline)
     }

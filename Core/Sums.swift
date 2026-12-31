@@ -143,15 +143,25 @@ extension Diary {
     var stock: [(caliber: String, count: Int)] {
         var sums: [String: Int] = [:]
         for lot in ammo { sums[lot.caliber, default: 0] += max(0, left(lot)) }
-        for gun in guns where !gun.caliber.isEmpty { sums[gun.caliber, default: 0] += 0 }
+        for gun in guns where !gun.caliber.isEmpty && !sums.keys.contains(where: { !$0.isEmpty && Caliber.fits($0, gun.caliber) }) { sums[gun.caliber] = 0 }
         return sums.map { ($0.key, $0.value) }.sorted { ($0.1, $1.0) > ($1.1, $0.0) }
     }
 
-    /// Lots that fit the gun and are not used up
-    func lots(for gunID: UUID?) -> [Ammo] {
-        let caliber = gun(gunID)?.caliber ?? ""
-        return ammo.filter { left($0) > 0 && (caliber.isEmpty || $0.caliber.isEmpty || $0.caliber == caliber) }
-            .sorted { ($0.bought ?? .distantPast) > ($1.bought ?? .distantPast) }
+    /// Lots that are not used up, the newest first
+    private var lotsLeft: [Ammo] { ammo.filter { left($0) > 0 }.sorted { ($0.bought ?? .distantPast) > ($1.bought ?? .distantPast) } }
+
+    /// Those that fit the gun
+    func lots(for gunID: UUID?) -> [Ammo] { lotsLeft.filter { Caliber.fits($0.caliber, gun(gunID)?.caliber ?? "") } }
+
+    /// The rest, with the gun that each of them is for
+    func otherLots(for gunID: UUID?) -> [(gun: Gun?, lots: [Ammo])] {
+        var rest = lotsLeft.filter { !Caliber.fits($0.caliber, gun(gunID)?.caliber ?? "") }, groups: [(gun: Gun?, lots: [Ammo])] = []
+        for gun in guns where gun.id != gunID && gun.state != "prodaná" && !gun.caliber.isEmpty {
+            let lots = rest.filter { Caliber.fits($0.caliber, gun.caliber) }
+            if !lots.isEmpty { groups.append((gun, lots)); rest.removeAll { lot in lots.contains { $0.id == lot.id } } }
+        }
+        if !rest.isEmpty { groups.append((nil, rest)) }
+        return groups
     }
 
     // MARK: Statistics

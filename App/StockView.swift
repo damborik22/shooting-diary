@@ -90,7 +90,7 @@ struct AmmoEditor: View {
             if !store.diary.ammo.contains(where: { $0.kind == lot.kind }) { store.diary.limits[lot.kind] = nil }
         }, warning: used == 0 ? "" : "Je z něj vystřeleno \(Num.rounds(used)). Drilly zůstanou, ale bez střeliva.") { $item in
             Section {
-                TextRow("Výrobce a název", $item.maker); TextRow("Ráže", $item.caliber); NumberRow("Hmotnost střely", $item.grains, unit: "gr"); TextRow("Typ střely", $item.bullet)
+                TextRow("Výrobce a název", $item.maker); CaliberRow(text: $item.caliber, isAmmo: true); NumberRow("Hmotnost střely", $item.grains, unit: "gr"); TextRow("Typ střely", $item.bullet)
             }
             Section {
                 NumberRow("Koupeno", Binding(get: { item.count == 0 ? nil : item.count }, set: { item.count = max(0, $0 ?? 0) }), unit: "ks")

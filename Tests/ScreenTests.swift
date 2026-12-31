@@ -179,11 +179,14 @@ import XCTest
         try await draw("full-review", NavigationStack { ReviewView(id: store.diary.sessions[2].id) }, store)
         try await draw("full-gun", NavigationStack { GunView(id: store.diary.guns[0].id) }, store)
         try await draw("full-shots", NavigationStack { ShotsView() }, store)
+        try await draw("full-caliber", NavigationStack { CaliberPicker(text: .constant("9x19")) }, store)
+        try await draw("full-caliber-ammo", NavigationStack { CaliberPicker(text: .constant("9x19"), isAmmo: true) }, store)
         try await draw("full-ammo", AmmoEditor(lot: store.diary.ammo[0]), store)
         try await draw("full-target", TargetEditor(target: store.diary.targets[0]), store)
         try await draw("full-signal", SignalView { _ in }, store)
         try await draw("full-parts", NavigationStack { PartsView() }, store)
         try await draw("full-data", NavigationStack { DataView() }, store)
+        try await draw("full-sync", NavigationStack { SyncView() }, store)
         try await draw("light-home", RootView(), store, light: true)
     }
 
@@ -192,13 +195,46 @@ import XCTest
         store.open(session.drills[1], in: session.id, isNew: false)
         store.path = []
         try await draw("drill", NavigationStack { DrillView() }, store)
+        let aim = Aim()
+        aim.spot = Aim.Spot(shot: Shot(zone: 8), x: 0.3, y: 0.62, board: CGSize(width: 240, height: 240))
+        try await draw("drill-aim", NavigationStack { DrillView(aim: aim) }, store)
         try await draw("drill-small", NavigationStack { DrillView() }, store, small)
+        try await draw("drill-note", DrillNote(text: .constant("Bez kolimátoru")), store)
         try await draw("drill-details", DrillDetails(drill: .constant(session.drills[1]), session: session), store)
         store.draft?.drill.targetID = store.diary.targets[1].id
         try await draw("drill-light", NavigationStack { DrillView() }, store, light: true)
         UserDefaults.standard.set(true, forKey: "zonesOnly")
         defer { UserDefaults.standard.removeObject(forKey: "zonesOnly") }
         try await draw("drill-zones", NavigationStack { DrillView() }, store)
+    }
+
+    /// An iPad with a home button, both ways up. Runs only on an iPad.
+    func testDrawPad() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let wide = CGSize(width: 1024, height: 768), tall = CGSize(width: 768, height: 1024)
+        for (tab, name) in [(ShootingDiary.Tab.diary, "home"), (.guns, "guns"), (.stock, "stock"), (.stats, "stats"), (.more, "more")] {
+            try await draw("pad-\(name)", RootView(), try store(sample(), tab), wide)
+        }
+        try await draw("pad-home-tall", RootView(), try store(sample()), tall)
+        let store = try store(sample()), session = store.diary.sessions[2]
+        store.path = [.session(session.id)]
+        try await draw("pad-session", RootView(), store, wide)
+        try await draw("pad-session-tall", RootView(), store, tall)
+        store.path = [.session(session.id), .review(session.id)]
+        try await draw("pad-review", RootView(), store, CGSize(width: 1366, height: 1024))
+        store.path = [.session(session.id)]
+        store.open(session.drills[1], in: session.id, isNew: false)
+        try await draw("pad-drill", RootView(), store, wide)
+        try await draw("pad-drill-tall", RootView(), store, tall)
+        let aim = Aim()
+        aim.spot = Aim.Spot(shot: Shot(zone: 8), x: 0.3, y: 0.62, board: CGSize(width: 610, height: 610))
+        try await draw("pad-drill-aim", NavigationStack { DrillView(aim: aim) }, store, wide)
+        try await draw("pad-gun", NavigationStack { GunView(id: store.diary.guns[0].id) }, store, wide)
+        try await draw("pad-shots", NavigationStack { ShotsView() }, store, wide)
+        try await draw("pad-targets", NavigationStack { TargetGallery() }, store, wide, light: true)
+        UserDefaults.standard.set(true, forKey: "zonesOnly")
+        defer { UserDefaults.standard.removeObject(forKey: "zonesOnly") }
+        try await draw("pad-zones", RootView(), store, wide)
     }
 
     func testDrawPhotoTarget() async throws {

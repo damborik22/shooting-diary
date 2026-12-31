@@ -21,14 +21,16 @@ env:
 
 jobs:
   build:
-    runs-on: xcode-27 # Apple needs the iOS 27 SDK from April 2027
-    timeout-minutes: 45
+    # Apple needs the iOS 27 SDK from April 2027. Those Macs are often all taken,
+    # so branches, which upload nothing, are tested on the more common ones.
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'xcode-27' || 'macos-26' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: brew install xcodegen && xcodegen generate
       - name: Build and test
-        timeout-minutes: 25
+        timeout-minutes: 35
         run: |
           set -o pipefail
           # an ordinary numbered iPhone: the newest in the list can be a foldable
@@ -37,7 +39,10 @@ jobs:
           ID=$(device '^ *iPhone [0-9]+ ')
           echo "ID=$ID" >> "$GITHUB_ENV"
           xcodebuild -project ShootingDiary.xcodeproj -scheme ShootingDiary -destination "id=$ID" \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build.log | grep -E "error:|warning:.*\.swift|Test Case|TEST|\*\*" 
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build.log | grep -E "error:|warning:.*\.swift|Test Case|TEST|\*\*"
+          PAD=$(device '^ *iPad ')
+          xcodebuild -project ShootingDiary.xcodeproj -scheme ShootingDiary -destination "id=$PAD" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            -only-testing:ShootingDiaryTests/ScreenTests/testDrawPad -only-testing:ShootingDiaryUITests test 2>&1 | tee -a build.log | grep -E "error:|Test Case|TEST|\*\*"
       - name: Are the Apple secrets set?
         id: ready
         if: github.ref == 'refs/heads/main'
@@ -83,7 +88,7 @@ jobs:
         run: |
           mkdir -p shots; cp /tmp/shots/*.png shots/
           for f in shots/*.png; do
-            sips -s format jpeg -s formatOptions 60 -Z 760 "$f" --out "${f%.png}.jpg" > /dev/null
+            sips -s format jpeg -s formatOptions 60 -Z $([[ $f = shots/pad-[dhs]* ]] && echo 1500 || echo 760) "$f" --out "${f%.png}.jpg" > /dev/null
             echo "::group::shot $(basename "$f" .png)"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "::endgroup::"
           done
       - uses: actions/upload-artifact@v4

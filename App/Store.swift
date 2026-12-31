@@ -35,10 +35,29 @@ enum Part: String, CaseIterable, Identifiable {
     }
 }
 
-/// The diary on this phone. It is one file; nothing leaves the phone by itself.
+/// The diary on this device. It is one file; it leaves the device only when the user turns `sync` on.
 @MainActor @Observable
 final class Store {
-    var diary: Diary { didSet { if diary != oldValue { save() } } }
+    var diary: Diary {
+        didSet {
+            guard diary != oldValue else { return }
+            if !isTaking {
+                var new = snapshot
+                new.note(from: oldValue, device: device)
+                stamps = new.stamps
+            }
+            save()
+            sync.changed()
+        }
+    }
+    /// When each part of the diary was last changed, for `sync`
+    @ObservationIgnored private var stamps: [String: Stamp] = [:]
+    @ObservationIgnored private var isTaking = false
+    @ObservationIgnored let device: String
+    @ObservationIgnored private(set) lazy var sync = FolderSync(store: self, defaults: defaults)
+    var snapshot: Snapshot { Snapshot(diary: diary, stamps: stamps) }
+    /// Goes up when pictures came from another device
+    var photosArrived = 0
     var draft: DrillDraft? { didSet { if draft != oldValue { saveDraft() } } }
     var tab = Tab.diary
     var path: [Route] = []
@@ -54,12 +73,14 @@ final class Store {
 
     var photoFolder: URL { folder.appending(path: "photos", directoryHint: .isDirectory) }
     private var file: URL { folder.appending(path: "diary.json") }
+    private var stampFile: URL { folder.appending(path: "stamps.json") }
     private var draftFile: URL { folder.appending(path: "draft.json") }
     /// The diary as it was before an import, a restore or an erase
     private var beforeFile: URL { folder.appending(path: "before.json") }
 
     init(folder: URL = .applicationSupportDirectory.appending(path: "Diary", directoryHint: .isDirectory), remindsUser: Bool = true,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard, device: String? = nil) {
+        self.device = device ?? String((UIDevice.current.identifierForVendor ?? UUID()).uuidString.prefix(8))
         self.folder = folder
         self.remindsUser = remindsUser
         self.defaults = defaults
@@ -74,13 +95,14 @@ final class Store {
                     // keep what cannot be understood, and start a new file
                     let aside = folder.appending(path: "diary-\(Int(Date().timeIntervalSince1970)).json")
                     try files.moveItem(at: file, to: aside)
-                    problem = "Uložený deník se nepodařilo přečíst. Zůstal v telefonu jako \(aside.lastPathComponent). Obnov deník ze zálohy."
+                    problem = "Uložený deník se nepodařilo přečíst. Zůstal v zařízení jako \(aside.lastPathComponent). Obnov deník ze zálohy."
                 }
             } catch {
                 isLocked = true
                 problem = "Deník se teď nedá otevřít a změny se neukládají. Zavři aplikaci a otevři ji znovu. (\(error.localizedDescription))"
             }
         }
+        stamps = (try? Data(contentsOf: stampFile)).flatMap { try? Backup.decoder.decode([String: Stamp].self, from: $0) } ?? [:]
         draft = (try? Data(contentsOf: draftFile)).flatMap { try? Backup.decoder.decode(DrillDraft.self, from: $0) }
         if let id = draft?.sessionID, session(id) == nil { draft = nil }
         if problem == nil { removeLoosePhotos() }
@@ -88,7 +110,10 @@ final class Store {
 
     private func save() {
         guard !isLocked else { return }
-        do { try Backup.encoder.encode(diary).write(to: file, options: .atomic) } catch {
+        do {
+            try Backup.encoder.encode(stamps).write(to: stampFile, options: .atomic)
+            try Backup.encoder.encode(diary).write(to: file, options: .atomic)
+        } catch {
             problem = "Deník se nepodařilo uložit: \(error.localizedDescription)"
         }
         remind()
@@ -180,11 +205,49 @@ final class Store {
 
     /// Replaces everything, keeping the present state for "Vrátit zpět"
     func replace(with new: Diary, photos: [(name: String, data: Data)] = []) throws {
-        try Backup.encoder.encode(diary).write(to: beforeFile, options: .atomic)
+        try keepForReturn()
         for photo in photos { try photo.data.write(to: photoFolder.appending(path: photo.name), options: .atomic) }
         draft = nil
         path = []
         diary = new
+    }
+
+    func keepForReturn() throws { try Backup.encoder.encode(diary).write(to: beforeFile, options: .atomic) }
+
+    // MARK: Other devices
+
+    /// Takes in what other devices wrote
+    func take(_ others: [Snapshot]) {
+        guard !others.isEmpty, !isLocked else { return }
+        var new = others.reduce(snapshot) { $0.merged(with: $1) }
+        // someone deleted the session that a drill is being written into
+        if let id = draft?.sessionID, let open = session(id), !new.diary.sessions.contains(where: { $0.id == id }) {
+            let before = new.diary
+            new.diary.sessions.append(open)
+            new.note(from: before, device: device)
+        }
+        new.renumber(device: device)
+        set(new)
+        // an open session or review may be gone
+        if path.contains(where: { route in
+            switch route { case .session(let id), .review(let id): session(id) == nil; case .drill: draft == nil }
+        }) { path = [] }
+    }
+
+    /// Uses the diary of the other devices instead of this one
+    func adopt(_ other: Snapshot) throws {
+        try keepForReturn()
+        draft = nil
+        path = []
+        set(other)
+    }
+
+    private func set(_ new: Snapshot) {
+        guard new != snapshot else { return }
+        isTaking = true
+        defer { isTaking = false }
+        stamps = new.stamps
+        if diary != new.diary { diary = new.diary } else { save() }
     }
 
     func goBack() throws { try replace(with: Backup.decoder.decode(Diary.self, from: Data(contentsOf: beforeFile))) }

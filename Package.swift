@@ -3,5 +3,5 @@
 import PackageDescription
 let package = Package(name: "ShootingDiary", targets: [
     .target(name: "ShootingDiary", path: "Core"),
-    .testTarget(name: "CoreTests", dependencies: ["ShootingDiary"], path: "Tests", exclude: ["ScreenTests.swift"]),
+    .testTarget(name: "CoreTests", dependencies: ["ShootingDiary"], path: "Tests", exclude: ["ScreenTests.swift", "FolderTests.swift"]),
 ])
