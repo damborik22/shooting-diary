@@ -167,7 +167,7 @@ struct PapersView: View {
                    delete: isNew ? nil : { store.remove(\.papers, paper) }) { $item in
                 Section {
                     TextRow("Název", $item.name)
-                    DatePicker("Platí do", selection: $item.until, displayedComponents: .date).foregroundStyle(Color.dim)
+                    DateRow("Platí do", $item.until)
                     Picker("Připomenout", selection: $item.days) { ForEach([14, 30, 60, 90, 180], id: \.self) { Text(Num.count($0, "den", "dny", "dní") + " předem").tag($0) } }.foregroundStyle(Color.dim)
                     NoteRow("Poznámka", $item.notes)
                 }

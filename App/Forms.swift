@@ -110,6 +110,34 @@ struct NumberRow: View {
     }
 }
 
+/// The date and a calendar behind it. The system's own button cuts longer dates off.
+struct DayButton: View {
+    let name: String
+    @Binding var date: Date
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            Text(Dates.short(date)).font(.text(16)).foregroundStyle(Color.ink).fixedSize()
+                .padding(.horizontal, 12).frame(minHeight: 36).background(Color.raised, in: .capsule).contentShape(.capsule)
+        }
+        .buttonStyle(.plain).accessibilityLabel("\(name), \(Dates.short(date))")
+        .popover(isPresented: $isOpen) {
+            DatePicker(name, selection: $date, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden().tint(Color.orange)
+                .environment(\.locale, Dates.czech).frame(width: 320, height: 330).padding(12).presentationCompactAdaptation(.popover)
+        }
+        .onChange(of: date) { isOpen = false }
+    }
+}
+
+/// A day that has to be filled in
+struct DateRow: View {
+    let name: String
+    @Binding var date: Date
+    init(_ name: String, _ date: Binding<Date>) { self.name = name; _date = date }
+    var body: some View { HStack { Text(name).foregroundStyle(Color.dim); Spacer(); DayButton(name: name, date: $date) } }
+}
+
 /// A day that may be left out
 struct DayRow: View {
     let name: String
@@ -121,7 +149,7 @@ struct DayRow: View {
             Text(name).foregroundStyle(Color.dim)
             Spacer()
             if let day = date {
-                DatePicker(name, selection: Binding(get: { day }, set: { date = $0 }), displayedComponents: .date).labelsHidden()
+                DayButton(name: name, date: Binding(get: { day }, set: { date = $0 }))
                 Button { date = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.dim) }
                     .buttonStyle(.plain).accessibilityLabel("Smazat datum")
             } else {

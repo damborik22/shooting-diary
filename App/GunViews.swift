@@ -182,7 +182,7 @@ struct UpkeepEditor: View {
                warning: "Počítadlo ran od čištění se vrátí k předchozí údržbě.") { $item in
             Section {
                 GunRow(guns: store.diary.guns, id: $item.gunID)
-                DatePicker("Datum", selection: $item.date, displayedComponents: .date).foregroundStyle(Color.dim)
+                DateRow("Datum", $item.date)
                 PickRow("Typ", $item.kind, Upkeep.kinds); TextRow("Co se dělalo", $item.what)
             } footer: { Text("Každá údržba vynuluje počítadlo ran od čištění.") }
             Section { TextRow("Díly", $item.parts); NumberRow("Cena", $item.price, unit: "Kč"); TextRow("Provedl", $item.who); NoteRow("Poznámka", $item.notes) }

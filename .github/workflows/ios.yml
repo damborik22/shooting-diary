@@ -88,7 +88,7 @@ jobs:
         run: |
           mkdir -p shots; cp /tmp/shots/*.png shots/
           for f in shots/*.png; do
-            sips -s format jpeg -s formatOptions 60 -Z 760 "$f" --out "${f%.png}.jpg" > /dev/null
+            sips -s format jpeg -s formatOptions 60 -Z $([[ $f = shots/pad-[dhs]* ]] && echo 1500 || echo 760) "$f" --out "${f%.png}.jpg" > /dev/null
             echo "::group::shot $(basename "$f" .png)"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "::endgroup::"
           done
       - uses: actions/upload-artifact@v4

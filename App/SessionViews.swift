@@ -12,7 +12,7 @@ struct SessionEditor: View {
     var body: some View {
         NavigationStack {
             Page(spacing: 12) {
-                DatePicker(selection: $session.date, displayedComponents: .date) { Text(session.code).foregroundStyle(Color.dim) }
+                DateRow(session.code, $session.date)
                 .padding(.horizontal, 4)
                 Heading("Místo")
                 Flow {
@@ -139,9 +139,9 @@ struct SessionView: View {
     private func content(_ s: Session) -> some View {
         let diary = store.diary, mine = diary.tally(s, mine: true), all = diary.tally(s, mine: false), guests = all.rounds - mine.rounds
         return Page(width: Columns.fullWidth) {
-            Text([s.code, s.dry ? "na sucho" : "", diary.place(s.placeID)?.name ?? "", Dates.long(s.date)].filter { !$0.isEmpty }.joined(separator: ", "))
-                .font(.text(15)).foregroundStyle(Color.dim).padding(.horizontal, 4)
             Columns { Side {
+                Text([s.code, s.dry ? "na sucho" : "", diary.place(s.placeID)?.name ?? "", Dates.long(s.date)].filter { !$0.isEmpty }.joined(separator: ", "))
+                    .font(.text(15)).foregroundStyle(Color.dim).padding(.horizontal, 4)
                 if !s.drills.isEmpty {
                     Card(spacing: 8, padding: 14) {
                         HStack(spacing: 8) {
