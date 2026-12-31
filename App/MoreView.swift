@@ -33,7 +33,7 @@ struct MoreView: View {
                     Line()
                     link("Zobrazené části", store.hidden.isEmpty ? "vše" : "\(store.hidden.count) skryto") { PartsView() }
                 }
-                Text("Verze \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")). Deník je jen v tomto telefonu, aplikace nic nikam neposílá.")
+                Text("Soustřel \u{2013} střelecký deník. Verze \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")). Deník je jen v tomto telefonu, aplikace nic nikam neposílá.")
                     .font(.text(14)).foregroundStyle(Color.dim).padding(.horizontal, 4)
             }
             .navigationTitle("Více")
@@ -187,7 +187,7 @@ private struct BackupFile: Transferable {
         DataRepresentation(exportedContentType: .zip) { file in
             try Backup.write(file.diary, photos: file.photos.compactMap { url in (try? Data(contentsOf: url)).map { (url.lastPathComponent, $0) } })
         }
-        .suggestedFileName("Strelecky_denik_zaloha.zip")
+        .suggestedFileName("Soustrel_zaloha.zip")
     }
 }
 
@@ -220,7 +220,7 @@ struct DataView: View {
             }
             Heading("Záloha")
             Card(spacing: 10, padding: 14) {
-                ShareLink(item: BackupFile(diary: store.diary, photos: store.backupPhotos.map(store.url)), preview: SharePreview("Strelecky_denik_zaloha.zip")) { Text("Uložit zálohu") }.buttonStyle(Second()).disabled(store.diary.isEmpty)
+                ShareLink(item: BackupFile(diary: store.diary, photos: store.backupPhotos.map(store.url)), preview: SharePreview("Soustrel_zaloha.zip")) { Text("Uložit zálohu") }.buttonStyle(Second()).disabled(store.diary.isEmpty)
                 Button("Obnovit ze zálohy") { pick(.backup) }.buttonStyle(Second())
                 Text("V záloze je celý deník i s fotkami. Ulož si ji mimo telefon, třeba do iCloud Drive.").font(.text(14)).foregroundStyle(Color.dim)
             }
@@ -256,7 +256,7 @@ struct DataView: View {
             defer { if isAllowed { url.stopAccessingSecurityScopedResource() } }
             let data = try Data(contentsOf: url)
             if picking == .backup {
-                guard let backup = try? Backup.read(data) else { store.problem = "Tohle není záloha střeleckého deníku."; return }
+                guard let backup = try? Backup.read(data) else { store.problem = "Tohle není záloha Soustřelu."; return }
                 found = Found(diary: backup.diary, photos: backup.photos)
             } else {
                 let excel = try Excel.read(data)

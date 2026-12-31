@@ -70,7 +70,9 @@ struct TargetPicture: View {
             var inside = context
             inside.clip(to: figure)
             for ring in rings { inside.stroke(circle(ring.radius), with: .color(.white), lineWidth: 1.5 * line) }
-            let marks = zip(rings, rings.dropFirst()).map { ($0.zone, ($0.radius + $1.radius) / 2) } + [(target.topZone, 0)] + (target.restZone.map { [($0, 0.52)] } ?? [])
+            var marks: [(Int, Double)] = zip(rings, rings.dropFirst()).map { ($0.zone, ($0.radius + $1.radius) / 2) }
+            marks.append((target.topZone, 0))
+            if let rest = target.restZone { marks.append((rest, 0.52)) }
             for (zone, away) in marks {
                 label(zone, CGPoint(x: middle.x - away * 0.7071 * w, y: middle.y + away * 0.7071 * w), .white, 0.041, zone == target.topZone ? 0 : -45)
             }

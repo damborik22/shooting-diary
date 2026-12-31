@@ -18,14 +18,14 @@ targets:
     sources: [App, Core]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: cz.damborik.shootingdiary
+        PRODUCT_BUNDLE_IDENTIFIER: cz.damborik.soustrel
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Střelecký deník # working name
+        CFBundleDisplayName: Soustřel
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: cs
@@ -44,5 +44,5 @@ targets:
       - target: ShootingDiary
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: cz.damborik.shootingdiary.tests
+        PRODUCT_BUNDLE_IDENTIFIER: cz.damborik.soustrel.tests
         GENERATE_INFOPLIST_FILE: YES

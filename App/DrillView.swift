@@ -163,7 +163,7 @@ struct DrillView: View {
 
     private func message(_ d: Drill, _ target: Target?) -> String {
         if !note.isEmpty { return note }
-        if let target, let group = Group(d.shots, on: target) { return group.text }
+        if let target, let group = ShotGroup(d.shots, on: target) { return group.text }
         if d.shots.isEmpty, let hits = d.typedHits { return "Zapsáno \(hits) z \(d.rounds) zásahů bez zón" }
         guard target != nil else { return "Vyber terč, nebo klepni na zónu každé rány" }
         return target?.canTap == true && !zonesOnly ? "Podrž a posuň prst, kam šla rána" : "Klepni na zónu každé rány"

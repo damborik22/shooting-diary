@@ -137,7 +137,7 @@ struct ShotsView: View {
                 TargetPicture(target: target, shots: shots, dot: shots.count > 100 ? 6 : 9, shows: false).clipShape(.rect(cornerRadius: 16))
                 Card(padding: 2) {
                     Fact("Rány na terči", Num.text(shots.count))
-                    if let group = Group(shots, on: target) {
+                    if let group = ShotGroup(shots, on: target) {
                         Line(); Fact("Střed", group.text.replacingOccurrences(of: "Střed skupiny: ", with: ""))
                         Line(); Fact("Nejčastěji", group.drift == .center ? "na střed" : "táhneš \(group.drift.name)", group.drift == .center ? .good : .warn)
                     }

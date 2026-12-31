@@ -37,10 +37,10 @@ final class CoreTests: XCTestCase {
     func testGroup() throws {
         let t = Target.catalogue[0]
         let shots = [Shot(zone: 10, x: 0.4, y: 0.5), Shot(zone: 10, x: 0.3, y: 0.5), Shot(zone: 0)]
-        let group = try XCTUnwrap(Group(shots, on: t))
+        let group = try XCTUnwrap(ShotGroup(shots, on: t))
         XCTAssertEqual(group.drift, .left)
         XCTAssertEqual(group.text, "Střed skupiny: 80 mm vlevo, 0 mm dole")
-        XCTAssertNil(Group([Shot(zone: 9)], on: t))
+        XCTAssertNil(ShotGroup([Shot(zone: 9)], on: t))
     }
 
     // MARK: Sums

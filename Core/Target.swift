@@ -86,7 +86,7 @@ extension Gun {
 }
 
 /// The middle of the shots placed on a target
-struct Group: Equatable {
+struct ShotGroup: Equatable {
     /// To the right and down, in parts of the picture's width
     let dx: Double, dy: Double
     /// Largest distance between two shots
