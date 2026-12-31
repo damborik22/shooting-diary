@@ -21,7 +21,9 @@ env:
 
 jobs:
   build:
-    runs-on: xcode-27 # Apple needs the iOS 27 SDK from April 2027
+    # Apple needs the iOS 27 SDK from April 2027. Those Macs are often all taken,
+    # so branches, which upload nothing, are tested on the more common ones.
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
