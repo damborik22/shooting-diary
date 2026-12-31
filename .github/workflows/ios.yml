@@ -1,0 +1,99 @@
+name: iPhone app
+
+# Every push: build, unit tests, screenshots. On main, once the Apple secrets
+# exist: also upload to TestFlight. Every second month: a fresh upload, because
+# TestFlight builds expire after 90 days.
+on:
+  push:
+    paths-ignore: ["**.md"]
+  schedule:
+    - cron: "41 4 5 */2 *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+
+env:
+  APPLE_TEAM_ID: GR4V24Q77S # not secret: it is in every signed app
+
+jobs:
+  build:
+    runs-on: xcode-27 # Apple needs the iOS 27 SDK from April 2027
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build and test
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          # an ordinary numbered iPhone: the newest in the list can be a foldable
+          xcrun simctl list devices available
+          device() { xcrun simctl list devices available | grep -E "$1" | grep -oE '[0-9A-F-]{36}' | head -1; }
+          ID=$(device '^ *iPhone [0-9]+ ')
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcodebuild -project ShootingDiary.xcodeproj -scheme ShootingDiary -destination "id=$ID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | tee build.log | grep -E "error:|warning:.*\.swift|Test Case|TEST|\*\*" 
+      - name: Are the Apple secrets set?
+        id: ready
+        if: github.ref == 'refs/heads/main'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ]; then
+            printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' | openssl pkey -noout 2>/dev/null \
+              || { echo "::error::ASC_KEY_P8 is not a complete .p8 key (include the BEGIN and END lines)"; exit 1; }
+            echo "yes=1" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then echo "::error::Apple secrets are missing - cannot renew"; exit 1
+          else echo "::notice::Apple secrets not set yet - skipping TestFlight upload"; fi
+      - name: Archive, sign and upload
+        if: steps.ready.outputs.yes
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/key.p8"; (umask 077; printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$KEY"); trap 'rm -f "$KEY"' EXIT
+          xcodebuild -project ShootingDiary.xcodeproj -scheme ShootingDiary -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/ShootingDiary.xcarchive CURRENT_PROJECT_VERSION=${{ github.run_number }}.${{ github.run_attempt }} CODE_SIGNING_ALLOWED=NO archive -quiet
+          cat > build/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/ShootingDiary.xcarchive -exportPath build/out -exportOptionsPlist build/export.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      # The tests draw every screen into /tmp/shots; small copies go to the log,
+      # for reading without downloading the artifact.
+      - name: Screenshots
+        if: always()
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          mkdir -p shots; cp /tmp/shots/*.png shots/
+          for f in shots/*.png; do
+            sips -s format jpeg -s formatOptions 60 -Z 760 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "::group::shot $(basename "$f" .png)"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          name: build-log-and-screenshots
+          path: |
+            build.log
+            shots/
+          if-no-files-found: ignore
+          retention-days: 14

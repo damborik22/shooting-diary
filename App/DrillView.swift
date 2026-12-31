@@ -1,0 +1,354 @@
+import SwiftUI
+
+/// Writing a drill down on the range
+struct DrillView: View {
+    @Environment(Store.self) private var store
+    @AppStorage("zonesOnly") private var zonesOnly = false
+    @State private var sheet: DrillSheet?
+    @State private var question: Question?
+    @State private var note = ""
+    enum DrillSheet: String, Identifiable { case details, target, signal; var id: String { rawValue } }
+    enum Question { case empty, missing }
+
+    var body: some View {
+        if let draft = store.draft, let session = store.session(draft.sessionID) { content(draft.drill, session, isNew: draft.isNew) } else { Color.ground }
+    }
+
+    private var drill: Binding<Drill> {
+        Binding(get: { store.draft?.drill ?? Drill() }, set: { store.draft?.drill = $0 })
+    }
+
+    private func content(_ d: Drill, _ session: Session, isNew: Bool) -> some View {
+        let target = store.diary.target(d.targetID), number = (session.drills.firstIndex { $0.id == d.id } ?? session.drills.count) + 1
+        let taps = target?.canTap == true && !zonesOnly
+        return Page(spacing: 10) {
+            fields(d, session)
+            if target?.canTap == true {
+                Switch(options: [(false, "Klepat do terče"), (true, "Zadat zóny")], value: $zonesOnly)
+            }
+            if let target, taps {
+                TargetBoard(target: target, shots: d.shots, holeMM: store.diary.gun(store.diary.gun(of: d, in: session))?.holeMM ?? 9) { add($0) }
+                    .frame(maxWidth: .infinity)
+            } else {
+                zonePad(target)
+            }
+            Text(message(d, target)).font(.text(15)).foregroundStyle(Color.dim).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            HStack(spacing: 4) {
+                slots(d)
+                Spacer(minLength: 4)
+                Text("\(d.points ?? 0)").font(.number(34)).contentTransition(.numericText())
+                Text(Num.count(d.points ?? 0, "bod", "body", "bodů").split(separator: "\u{a0}").last ?? "").font(.text(15)).foregroundStyle(Color.dim)
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 8) {
+                Button { undo() } label: { Label("Zpět o ránu", systemImage: "arrow.uturn.backward") }
+                    .buttonStyle(Second()).disabled(d.shots.isEmpty).opacity(d.shots.isEmpty ? 0.5 : 1)
+                Button("Mimo terč") { add(Shot(zone: 0)) }.buttonStyle(Second(color: .bad))
+            }
+            if !d.jams.isEmpty || !d.photos.isEmpty {
+                Text([d.jams.isEmpty ? "" : "Závady: \(Jam.text(d.jams))", d.photos.isEmpty ? "" : Num.count(d.photos.count, "fotka", "fotky", "fotek")]
+                    .filter { !$0.isEmpty }.joined(separator: ". "))
+                    .font(.text(14)).foregroundStyle(Color.dim).frame(maxWidth: .infinity)
+            }
+        }
+        .footer {
+            HStack(spacing: 8) {
+                Button("Uložit a znovu") { finish(again: true) }.buttonStyle(Main()).disabled(d.shots.isEmpty && d.typedHits == nil)
+                Button("Hotovo") { finish(again: false) }.buttonStyle(Second()).frame(width: 112)
+            }
+        }
+        .navigationTitle("Drill \(number)").navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar(isNew: isNew) }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .details: DrillDetails(drill: drill, session: session)
+            case .target: TargetPicker(selected: d.targetID) { store.draft?.drill.targetID = $0 }
+            case .signal: SignalView { store.draft?.drill.seconds = $0 }
+            }
+        }
+        .confirmationDialog(question == .empty ? "Drill nemá žádné zásahy" : "Zapsáno \(d.shots.count) z \(d.rounds) ran",
+                            isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { kind in
+            answers(kind, d)
+        }
+        .sensoryFeedback(.impact, trigger: d.shots.count)
+    }
+
+    @ToolbarContentBuilder private func toolbar(isNew: Bool) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if store.shows(.signal) { Button("Startovní signál", systemImage: "timer") { sheet = .signal } }
+            PhotoButton { image in if let name = store.add(image) { store.draft?.drill.photos.append(name) } } label: { Label("Fotka terče", systemImage: "camera") }
+            Menu {
+                if store.shows(.jams) {
+                    Section("Závada") {
+                        ForEach(Jam.allCases, id: \.self) { kind in Button(kind.name) { store.draft?.drill.jams.append(kind) } }
+                    }
+                }
+                Button("Všechny údaje", systemImage: "slider.horizontal.3") { sheet = .details }
+                Button(isNew ? "Zahodit drill" : "Smazat drill", systemImage: "trash", role: .destructive) { discard() }
+            } label: { Label("Další", systemImage: "ellipsis.circle") }
+        }
+    }
+
+    // MARK: Fields
+
+    private func fields(_ d: Drill, _ session: Session) -> some View {
+        let names = store.diary.drillNames, distances = store.diary.distances, gun = store.diary.gun(of: d, in: session)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            Menu {
+                ForEach(names.prefix(12), id: \.self) { name in Button(name) { store.draft?.drill.name = name } }
+                Button("Jiné…") { sheet = .details }
+            } label: { cell("Cvičení", d.name) }
+            Menu {
+                ForEach(distances, id: \.self) { text in Button(Drill.metres(text)) { store.draft?.drill.distance = text } }
+                Button("Jiná…") { sheet = .details }
+            } label: { cell("Vzdálenost", Drill.metres(d.distance)) }
+            Menu {
+                ForEach([1, 2, 3, 5, 6, 8, 10, 15, 20, 30, 50].filter { $0 >= d.shots.count }, id: \.self) { n in Button(Num.rounds(n)) { store.draft?.drill.rounds = n } }
+                Button("Jiný počet…") { sheet = .details }
+            } label: { cell("Ran", "\(d.rounds)") }
+            if session.dry { cell("Střelivo", "na sucho") } else {
+                Menu {
+                    ForEach(store.diary.lots(for: gun)) { lot in
+                        Button { store.draft?.drill.ammoID = lot.id } label: { Text("\(lot.title), \(Num.text(store.diary.left(lot))) ks") }
+                    }
+                    Button("Bez střeliva ze skladu") { store.draft?.drill.ammoID = nil }
+                } label: { cell("Střelivo", store.diary.lot(d.ammoID)?.title ?? "") }
+            }
+            Button { sheet = .target } label: { cell("Terč", store.diary.target(d.targetID)?.name ?? "", isLink: true) }
+            if store.shows(.shooters) { Menu {
+                Button("já") { store.draft?.drill.shooterID = nil }
+                ForEach(store.diary.shooters) { person in Button(person.name) { store.draft?.drill.shooterID = person.id } }
+                Button("Další údaje…") { sheet = .details }
+            } label: { cell("Střelec", store.diary.shooter(d.shooterID)?.name ?? "já") } } else {
+                Button { sheet = .details } label: { cell("Další údaje", d.seconds.map { "\(Num.text($0)) s" } ?? "") }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func cell(_ name: String, _ value: String, isLink: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(.text(13)).foregroundStyle(Color.dim)
+            Text(value.isEmpty ? "vybrat" : value).font(.text(15, .semibold)).foregroundStyle(value.isEmpty || isLink ? Color.link : Color.ink)
+        }
+        .lineLimit(1).frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+        .padding(.horizontal, 11).padding(.vertical, 6).background(Color.card, in: .rect(cornerRadius: 12)).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Shots
+
+    private func zonePad(_ target: Target?) -> some View {
+        let zones = target?.zones ?? Array((1...10).reversed())
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ForEach(zones, id: \.self) { zone in
+                Button { add(Shot(zone: zone)) } label: {
+                    Text(zone == 11 ? "X" : "\(zone)").font(.number(28)).frame(maxWidth: .infinity, minHeight: zones.count > 9 ? 64 : 84)
+                        .background(Color.card, in: .rect(cornerRadius: 14)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityLabel(zone == 11 ? "Vnitřní desítka, 11 bodů" : "Zóna \(zone)")
+            }
+        }
+    }
+
+    private func slots(_ d: Drill) -> some View {
+        let count = min(7, max(d.rounds, 1)), first = max(0, d.shots.count - count)
+        return ForEach(0..<count, id: \.self) { i in
+            let shot = first + i < d.shots.count ? d.shots[first + i] : nil
+            Text(shot.map(\.symbol) ?? "").font(.number(18)).foregroundStyle(shot?.zone == 0 ? Color.bad : Color.ink)
+                .frame(width: 29, height: 36).background(shot == nil ? Color.clear : Color.raised, in: .rect(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.hairline))
+        }
+    }
+
+    private func message(_ d: Drill, _ target: Target?) -> String {
+        if !note.isEmpty { return note }
+        if let target, let group = Group(d.shots, on: target) { return group.text }
+        if d.shots.isEmpty, let hits = d.typedHits { return "Zapsáno \(hits) z \(d.rounds) zásahů bez zón" }
+        guard target != nil else { return "Vyber terč, nebo klepni na zónu každé rány" }
+        return target?.canTap == true && !zonesOnly ? "Podrž a posuň prst, kam šla rána" : "Klepni na zónu každé rány"
+    }
+
+    private func add(_ shot: Shot) {
+        guard let d = store.draft?.drill else { return }
+        guard d.shots.count < d.rounds else {
+            note = "Všech \(Num.rounds(d.rounds)) je zapsaných. Pokud jich bylo víc, zvyš počet ran."
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            return
+        }
+        note = ""
+        store.draft?.drill.shots.append(shot)
+        UIAccessibility.post(notification: .announcement, argument: shot.zone == 0 ? "Mimo" : "\(shot.zone)")
+    }
+
+    private func undo() { note = ""; _ = store.draft?.drill.shots.popLast() }
+
+    // MARK: Saving
+
+    private func finish(again: Bool) {
+        guard let d = store.draft?.drill else { return }
+        if d.shots.isEmpty, d.typedHits == nil { question = .empty; return }
+        if !d.shots.isEmpty, d.shots.count < d.rounds { savesAgain = again; question = .missing; return }
+        save(again: again)
+    }
+
+    @State private var savesAgain = false
+
+    private func save(again: Bool) {
+        let points = store.draft?.drill.points
+        store.finishDraft(again: again)
+        note = again ? "Uloženo\(points.map { ": \(Num.count($0, "bod", "body", "bodů"))" } ?? ""). Pokračuj dalším." : ""
+    }
+
+    private func discard() {
+        guard let draft = store.draft else { return }
+        if !draft.isNew, var session = store.session(draft.sessionID) {
+            session.drills.removeAll { $0.id == draft.drill.id }
+            store.put(\.sessions, session)
+        }
+        store.draft = nil
+        if store.path.last == .drill { store.path.removeLast() }
+    }
+
+    @ViewBuilder private func answers(_ kind: Question, _ d: Drill) -> some View {
+        switch kind {
+        case .empty:
+            Button("Všechny rány zasáhly") { store.draft?.drill.typedHits = d.rounds; save(again: false) }
+            Button("Uložit jen počet ran") { save(again: false) }
+            Button("Zahodit drill", role: .destructive) { discard() }
+        case .missing:
+            let missing = d.rounds - d.shots.count
+            Button("Zbytek šel mimo terč") { store.draft?.drill.shots += [Shot](repeating: Shot(zone: 0), count: missing); save(again: savesAgain) }
+            Button("Bylo jen \(Num.rounds(d.shots.count))") { store.draft?.drill.rounds = d.shots.count; save(again: savesAgain) }
+        }
+        Button("Pokračovat v zápisu", role: .cancel) {}
+    }
+}
+
+/// The target to tap. A magnifier shows what is under the finger; the shot is placed when the finger is lifted.
+struct TargetBoard: View {
+    let target: Target
+    let shots: [Shot]
+    var holeMM = 9.0
+    let place: (Shot) -> Void
+    @GestureState private var finger: CGPoint?
+
+    var body: some View {
+        TargetPicture(target: target, shots: shots)
+            .overlay {
+                GeometryReader { space in
+                    Color.clear.contentShape(.rect)
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .updating($finger) { value, state, _ in state = value.location }
+                            .onEnded { value in if let shot = shot(at: value.location, space.size) { place(shot) } })
+                    if let finger, let shot = shot(at: finger, space.size) { magnifier(shot, finger, space.size) }
+                }
+            }
+            .clipShape(.rect(cornerRadius: 16))
+            .frame(maxHeight: 330)
+            .accessibilityElement().accessibilityLabel("Terč. Pro zápis bez dotyku terče použij Zadat zóny.")
+    }
+
+    private func shot(at point: CGPoint, _ size: CGSize) -> Shot? {
+        let x = point.x / size.width, y = point.y / size.height
+        // a finger that has left the picture takes the shot back
+        guard (0...1).contains(x), (0...1).contains(y) else { return nil }
+        return Shot(zone: target.zone(x: x, y: y, holeMM: holeMM), x: x, y: y)
+    }
+
+    private func magnifier(_ shot: Shot, _ finger: CGPoint, _ size: CGSize) -> some View {
+        let side: CGFloat = 124, zoom: CGFloat = 2.2
+        return ZStack {
+            TargetPicture(target: target, shots: shots, dot: 13 * zoom).frame(width: size.width * zoom, height: size.height * zoom)
+                .offset(x: (size.width / 2 - finger.x) * zoom, y: (size.height / 2 - finger.y) * zoom)
+            Circle().strokeBorder(Color.white, lineWidth: 2).background(Circle().fill(Color.orange.opacity(0.6))).frame(width: 20, height: 20)
+        }
+        .frame(width: side, height: side).clipShape(.circle)
+        .overlay(Circle().strokeBorder(Color.orange, lineWidth: 3))
+        .overlay(alignment: .bottom) {
+            Text(shot.zone == 0 ? "mimo" : shot.symbol).font(.number(22)).foregroundStyle(Color.onOrange)
+                .padding(.horizontal, 12).padding(.vertical, 2).background(Color.orange, in: .capsule)
+        }
+        // in the corner away from the finger
+        .position(x: finger.x < size.width / 2 ? size.width - side / 2 - 6 : side / 2 + 6,
+                  y: finger.y < side + 30 ? size.height - side / 2 - 6 : side / 2 + 6)
+        .allowsHitTesting(false)
+    }
+}
+
+struct DrillDetails: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Binding var drill: Drill
+    let session: Session
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Group {
+                    Section {
+                        TextRow("Cvičení", $drill.name)
+                        TextRow("Vzdálenost (m)", $drill.distance)
+                        Stepper(value: $drill.rounds, in: max(1, drill.shots.count)...500) { row("Ran", "\(drill.rounds)") }
+                        NumberRow("Čas", $drill.seconds, unit: "s")
+                        if drill.shots.isEmpty { NumberRow("Zásahů bez zón", $drill.typedHits) }
+                    }
+                    Section {
+                        GunRow(guns: store.diary.guns, none: "podle sezení", id: $drill.gunID)
+                        Picker("Střelec", selection: $drill.shooterID) {
+                            Text("já").tag(UUID?.none)
+                            ForEach(store.diary.shooters) { Text($0.name).tag(UUID?.some($0.id)) }
+                        }
+                        .foregroundStyle(Color.dim)
+                    }
+                    if store.shows(.jams) {
+                        Section("Závady") {
+                            ForEach(Jam.allCases, id: \.self) { kind in
+                                Stepper(value: count(kind), in: 0...99) { row(kind.name, "\(count(kind).wrappedValue)") }
+                            }
+                        }
+                    }
+                    Section { NoteRow("Diagnostika", $drill.diagnosis); NoteRow("Poznámky", $drill.notes) }
+                    Section("Fotky") { PhotoStrip(photos: $drill.photos) }
+                }
+                .listRowBackground(Color.card)
+            }
+            .paper()
+            .onChange(of: drill.typedHits) { _, hits in if let hits, hits > drill.rounds || hits < 0 { drill.typedHits = min(max(0, hits), drill.rounds) } }
+            .navigationTitle("Údaje drillu").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Hotovo") { dismiss() } } }
+        }
+    }
+
+    private func row(_ name: String, _ value: String) -> some View {
+        HStack { Text(name).foregroundStyle(Color.dim); Spacer(); Text(value).font(.number(18)) }
+    }
+
+    private func count(_ kind: Jam) -> Binding<Int> {
+        Binding(get: { drill.jams.filter { $0 == kind }.count },
+                set: { drill.jams = drill.jams.filter { $0 != kind } + [Jam](repeating: kind, count: $0) })
+    }
+}
+
+extension Shot { var symbol: String { zone == 11 ? "X" : zone == 0 ? "M" : "\(zone)" } }
+
+extension Drill {
+    static func metres(_ text: String) -> String { text.isEmpty ? "" : text.last?.isNumber == true ? "\(text)\u{a0}m" : text }
+}
+
+extension Ammo { var title: String { name.isEmpty ? code : name } }
+
+extension Diary {
+    private var drillsNewestFirst: [Drill] { sessions.sorted { $0.date > $1.date }.flatMap { $0.drills.reversed() } }
+
+    /// Exercises, the last used first
+    var drillNames: [String] {
+        var seen = Set<String>()
+        return drillsNewestFirst.map(\.name).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    var distances: [String] {
+        Set(["5", "7", "10", "15", "20", "25", "50", "100"] + drillsNewestFirst.prefix(60).map(\.distance)).filter { !$0.isEmpty }
+            .sorted { (Num.parse($0) ?? 1e9, $0) < (Num.parse($1) ?? 1e9, $1) }
+    }
+}
