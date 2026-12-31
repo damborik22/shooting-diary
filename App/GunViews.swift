@@ -147,7 +147,7 @@ struct GunEditor: View {
             store.put(\.guns, gun)
             saved(gun)
         }, delete: isNew ? nil : { store.remove(\.guns, gun) }, warning: count == 0 ? "" : "Zbraň je v \(count) sezeních. Zůstanou v deníku, ale bez zbraně.") { $gun in
-            Section { TextRow("Výrobce", $gun.maker); TextRow("Model", $gun.model); TextRow("Ráže", $gun.caliber); TextRow("Výrobní číslo", $gun.serial) }
+            Section { TextRow("Výrobce", $gun.maker); TextRow("Model", $gun.model); CaliberRow(text: $gun.caliber); TextRow("Výrobní číslo", $gun.serial) }
             Section {
                 NumberRow("Čistit po", $gun.cleaningInterval, unit: "ranách")
                 NumberRow("Rány před deníkem", Binding(get: { gun.roundsBefore == 0 ? nil : gun.roundsBefore }, set: { gun.roundsBefore = max(0, $0 ?? 0) }))

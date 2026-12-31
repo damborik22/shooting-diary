@@ -123,7 +123,7 @@ struct HomeView: View {
 
     @ViewBuilder private var tiles: some View {
         if let gun {
-            let sums = store.diary.sums(gun), stock = store.diary.stock.first { $0.caliber == gun.caliber } ?? store.diary.stock.first { Diary.fits($0.caliber, gun.caliber) } ?? store.diary.stock.first
+            let sums = store.diary.sums(gun), stock = store.diary.stock.first { $0.caliber == gun.caliber } ?? store.diary.stock.first { Caliber.fits($0.caliber, gun.caliber) } ?? store.diary.stock.first
             HStack(spacing: 10) {
                 Button { store.tab = .guns } label: {
                     tile("\(gun.model.isEmpty ? gun.name : gun.model) od čištění", Num.text(sums.sinceCleaning), sums.interval.map { "z \(Num.text($0)) ran" } ?? "ran") {

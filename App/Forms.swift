@@ -187,3 +187,80 @@ struct GunRow: View {
         .foregroundStyle(Color.dim)
     }
 }
+
+/// Opens the list of calibers
+struct CaliberRow: View {
+    @Binding var text: String
+    var isAmmo = false
+
+    var body: some View {
+        NavigationLink { CaliberPicker(text: $text, isAmmo: isAmmo) } label: {
+            HStack { Text("Ráže").foregroundStyle(Color.dim); Spacer(); Text(text.isEmpty ? "vybrat" : text).foregroundStyle(text.isEmpty ? Color.link : Color.ink) }
+        }
+    }
+}
+
+struct CaliberPicker: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Binding var text: String
+    /// Ammunition is offered for the guns in the diary, the rest only after a tap or a search
+    var isAmmo = false
+    @State private var search = ""
+    @State private var showsAll = false
+
+    var body: some View {
+        let typed = search.trimmingCharacters(in: .whitespaces)
+        let mine = used.filter { typed.isEmpty || $0.localizedCaseInsensitiveContains(typed) || Caliber.known($0)?.matches(typed) == true }
+        List {
+            Group {
+                if isShort {
+                    ForEach(forGuns, id: \.gun.id) { gun, names in Section(gun.name) { ForEach(names, id: \.self) { row($0) } } }
+                    Section { Button("Všechny ráže") { showsAll = true }.foregroundStyle(Color.link) }
+                } else {
+                    if !typed.isEmpty, !(used + Caliber.all.map(\.name)).contains(where: { $0.caseInsensitiveCompare(typed) == .orderedSame }) {
+                        Section { row(typed, "použít, jak je napsáno") }
+                    }
+                    if !mine.isEmpty { Section("V mém deníku") { ForEach(mine, id: \.self) { row($0) } } }
+                    ForEach(Caliber.Kind.allCases, id: \.self) { kind in
+                        let found = Caliber.all.filter { $0.kind == kind && $0.matches(typed) && !used.contains($0.name) }
+                        if !found.isEmpty { Section(kind.rawValue) { ForEach(found) { row($0.name, $0.others.filter { $0.contains(" ") }.prefix(2).joined(separator: ", ")) } } }
+                    }
+                }
+            }
+            .listRowBackground(Color.card)
+        }
+        .scrollContentBackground(.hidden).background(Color.ground).font(.text(16))
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Hledat nebo napsat jinou")
+        .autocorrectionDisabled()
+        .navigationTitle("Ráže").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var isShort: Bool { isAmmo && !showsAll && search.isEmpty && !forGuns.isEmpty }
+
+    /// Two guns of one caliber are not listed twice
+    private var forGuns: [(gun: Gun, names: [String])] {
+        var seen = Set<String>()
+        return store.diary.guns.filter { $0.state != "prodaná" }.map { gun in (gun, Caliber.choices(for: gun).filter { seen.insert($0).inserted }) }.filter { !$0.1.isEmpty }
+    }
+
+    /// Those of the guns first
+    private var used: [String] {
+        var seen = Set<String>()
+        return (store.diary.guns.map(\.caliber) + store.diary.ammo.map(\.caliber)).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    private func row(_ name: String, _ more: String = "") -> some View {
+        let isChosen = name == text || !text.isEmpty && Caliber.known(text)?.name == name
+        return Button { text = name; dismiss() } label: {
+            HStack(spacing: 10) {
+                Text(name).font(.text(17, .semibold)).foregroundStyle(Color.ink)
+                Text(more).font(.text(14)).foregroundStyle(Color.dim).lineLimit(1)
+                Spacer()
+                if isChosen { Image(systemName: "checkmark").foregroundStyle(Color.link) }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}

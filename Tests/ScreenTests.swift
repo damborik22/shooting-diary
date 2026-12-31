@@ -179,6 +179,8 @@ import XCTest
         try await draw("full-review", NavigationStack { ReviewView(id: store.diary.sessions[2].id) }, store)
         try await draw("full-gun", NavigationStack { GunView(id: store.diary.guns[0].id) }, store)
         try await draw("full-shots", NavigationStack { ShotsView() }, store)
+        try await draw("full-caliber", NavigationStack { CaliberPicker(text: .constant("9x19")) }, store)
+        try await draw("full-caliber-ammo", NavigationStack { CaliberPicker(text: .constant("9x19"), isAmmo: true) }, store)
         try await draw("full-ammo", AmmoEditor(lot: store.diary.ammo[0]), store)
         try await draw("full-target", TargetEditor(target: store.diary.targets[0]), store)
         try await draw("full-signal", SignalView { _ in }, store)
