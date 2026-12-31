@@ -16,7 +16,10 @@ struct ShootingDiaryApp: App {
             // the unit tests bring their own screens
             if NSClassFromString("XCTestCase") == nil {
                 RootView().environment(store).preferredColorScheme(look.scheme)
-                    .onChange(of: phase, initial: true) { curtain.update(isLockOn: isLockOn, phase: phase, look: look) }
+                    .onChange(of: phase, initial: true) {
+                        curtain.update(isLockOn: isLockOn, phase: phase, look: look)
+                        store.sync.follow(phase)
+                    }
             }
         }
     }

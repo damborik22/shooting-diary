@@ -184,6 +184,7 @@ import XCTest
         try await draw("full-signal", SignalView { _ in }, store)
         try await draw("full-parts", NavigationStack { PartsView() }, store)
         try await draw("full-data", NavigationStack { DataView() }, store)
+        try await draw("full-sync", NavigationStack { SyncView() }, store)
         try await draw("light-home", RootView(), store, light: true)
     }
 

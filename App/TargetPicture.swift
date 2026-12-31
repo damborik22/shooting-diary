@@ -98,7 +98,7 @@ struct PhotoView: View {
                 if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: fills ? .fill : .fit) }
             }
             .clipped()
-            .task(id: name) {
+            .task(id: "\(name) \(image == nil ? store.photosArrived : 0)") {
                 let url = store.url(name)
                 image = await Task.detached { UIImage(contentsOfFile: url.path)?.preparingForDisplay() }.value
             }
