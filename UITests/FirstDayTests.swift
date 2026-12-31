@@ -4,11 +4,17 @@ import XCTest
 final class FirstDayTests: XCTestCase {
     private let app = XCUIApplication()
 
-    override func setUp() { continueAfterFailure = false }
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    override func setUp() {
+        continueAfterFailure = false
+        // an iPad is used on its side
+        XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
+    }
 
     private func shot(_ name: String) {
         try? FileManager.default.createDirectory(atPath: "/tmp/shots", withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/shots/run-\(name).png"))
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/shots/\(isPad ? "pad-" : "")run-\(name).png"))
     }
 
     private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {

@@ -10,31 +10,30 @@ struct HomeView: View {
 
     var body: some View {
         @Bindable var store = store
-        NavigationStack(path: $store.path) {
-            Page {
-                Title("Deník") {
-                    if store.diary.sessions.count > 3 {
-                        Button(isSearching ? "Zrušit hledání" : "Hledat", systemImage: isSearching ? "xmark" : "magnifyingglass") { isSearching.toggle(); search = ""; isTyping = isSearching }
+        GeometryReader { space in
+            let isWide = space.size.width >= 900
+            if isWide {
+                HStack(spacing: 0) {
+                    // a drill needs the whole width
+                    if !store.path.contains(.drill) {
+                        Page { top; sessions(isWide: true) }.underClock().frame(width: min(400, space.size.width * 0.37))
+                        Color.hairline.frame(width: 1).ignoresSafeArea()
+                    }
+                    NavigationStack(path: $store.path) {
+                        Page { Title("Přehled"); overview }.tabRoot("Přehled").navigationDestination(for: Route.self) { screen($0, isWide: true) }
                     }
                 }
-                if isSearching {
-                    TextField("Hledat", text: $search, prompt: Text("Místo, zbraň, cíl nebo datum")).focused($isTyping).autocorrectionDisabled().font(.text(17))
-                        .padding(.horizontal, 16).frame(minHeight: 50).background(Color.card, in: .rect(cornerRadius: 14))
+                .background(Color.ground)
+            } else {
+                NavigationStack(path: $store.path) {
+                    Page {
+                        top
+                        if store.diary.isEmpty { welcome }
+                        if search.isEmpty { notices; tiles }
+                        sessions(isWide: false)
+                    }
+                    .tabRoot("Deník").navigationDestination(for: Route.self) { screen($0, isWide: false) }
                 }
-                Button { isStarting = true } label: { Label("Nové sezení", systemImage: "plus") }.buttonStyle(Main())
-                if store.diary.isEmpty { welcome }
-                if search.isEmpty { notices; tiles }
-                sessions
-            }
-            .tabRoot("Deník")
-            .navigationDestination(for: Route.self) { route in
-                Group { switch route {
-                case .session(let id): SessionView(id: id)
-                case .drill: DrillView()
-                case .review(let id): ReviewView(id: id)
-                } }
-                // more room, and no tab to touch by mistake
-                .toolbar(.hidden, for: .tabBar)
             }
         }
         .sheet(isPresented: $isStarting) { SessionEditor(session: store.diary.newSession(), isNew: true) }
@@ -43,7 +42,38 @@ struct HomeView: View {
         }
     }
 
+    private func screen(_ route: Route, isWide: Bool) -> some View {
+        Group { switch route {
+        case .session(let id): SessionView(id: id).id(id)
+        case .drill: DrillView()
+        case .review(let id): ReviewView(id: id).id(id)
+        } }
+        // more room, and no tab to touch by mistake
+        .toolbar(isWide && route != .drill ? .automatic : .hidden, for: .tabBar)
+    }
+
     // MARK: Top
+
+    @ViewBuilder private var top: some View {
+        Title("Deník") {
+            if store.diary.sessions.count > 3 {
+                Button(isSearching ? "Zrušit hledání" : "Hledat", systemImage: isSearching ? "xmark" : "magnifyingglass") { isSearching.toggle(); search = ""; isTyping = isSearching }
+            }
+        }
+        if isSearching {
+            TextField("Hledat", text: $search, prompt: Text("Místo, zbraň, cíl nebo datum")).focused($isTyping).autocorrectionDisabled().font(.text(17))
+                .padding(.horizontal, 16).frame(minHeight: 50).background(Color.card, in: .rect(cornerRadius: 14))
+        }
+        Button { isStarting = true } label: { Label("Nové sezení", systemImage: "plus") }.buttonStyle(Main())
+    }
+
+    /// Beside the list of sessions until one is opened
+    @ViewBuilder private var overview: some View {
+        if store.diary.isEmpty { welcome }
+        notices
+        tiles
+        if !store.diary.sessions.isEmpty { Text("Vyber sezení vlevo a otevře se tady.").foregroundStyle(Color.dim).padding(.horizontal, 4) }
+    }
 
     private var welcome: some View {
         Card(spacing: 10) {
@@ -140,16 +170,21 @@ struct HomeView: View {
         return months
     }
 
-    @ViewBuilder private var sessions: some View {
+    @ViewBuilder private func sessions(isWide: Bool) -> some View {
         let months = months
         ForEach(months, id: \.name) { month in
             Heading(month.name)
             Rows(items: month.sessions) { session in
-                Button { store.path = [.session(session.id)] } label: { row(session) }.buttonStyle(.plain)
+                Button { store.path = [.session(session.id)] } label: {
+                    row(session).background { if isWide, isOpen(session) { RoundedRectangle(cornerRadius: 12).fill(Color.raised).padding(.horizontal, -8).padding(.vertical, 2) } }
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(isWide && isOpen(session) ? .isSelected : [])
             }
         }
         if months.isEmpty, !search.isEmpty { Text("Nic takového v deníku není.").foregroundStyle(Color.dim).frame(maxWidth: .infinity).padding(.top, 20) }
     }
+
+    private func isOpen(_ session: Session) -> Bool { store.path.first == .session(session.id) }
 
     private func row(_ session: Session) -> some View {
         let mine = store.diary.tally(session, mine: true), all = store.diary.tally(session, mine: false), place = store.diary.place(session.placeID)?.name

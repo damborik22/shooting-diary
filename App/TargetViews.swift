@@ -31,12 +31,15 @@ struct TargetGallery: View {
     /// Nil opens the target instead, to change it
     var choose: ((Target) -> Void)?
     @State private var editing: Target?
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var columns: [GridItem] {
+        sizeClass == .regular ? [GridItem(.adaptive(minimum: 170), spacing: 8, alignment: .top)] : Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3)
+    }
 
     var body: some View {
         let mine = store.diary.targets, known = Set(mine.map { $0.kind + "|" + $0.picture.rawValue })
         let others = Target.catalogue.filter { !known.contains($0.kind + "|" + $0.picture.rawValue) }
-        Page {
+        Page(width: Columns.fullWidth) {
             Heading("Moje terče")
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(mine) { target in

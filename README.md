@@ -1,6 +1,6 @@
 # Soustřel
 
-Střelecký deník: a shooting diary for iPhone, in Czech: sessions and drills with shots tapped on the target, guns and their cleaning, ammunition stock, costs and statistics. It imports and exports the Excel workbook "Střelecký deník".
+Střelecký deník: a shooting diary for iPhone and iPad, in Czech: sessions and drills with shots tapped on the target, guns and their cleaning, ammunition stock, costs and statistics. It imports and exports the Excel workbook "Střelecký deník".
 
 The app starts empty. Everything stays on the phone; nothing is sent anywhere.
 

@@ -201,6 +201,32 @@ import XCTest
         try await draw("drill-zones", NavigationStack { DrillView() }, store)
     }
 
+    /// An iPad with a home button, both ways up. Runs only on an iPad.
+    func testDrawPad() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let wide = CGSize(width: 1024, height: 768), tall = CGSize(width: 768, height: 1024)
+        for (tab, name) in [(ShootingDiary.Tab.diary, "home"), (.guns, "guns"), (.stock, "stock"), (.stats, "stats"), (.more, "more")] {
+            try await draw("pad-\(name)", RootView(), try store(sample(), tab), wide)
+        }
+        try await draw("pad-home-tall", RootView(), try store(sample()), tall)
+        let store = try store(sample()), session = store.diary.sessions[2]
+        store.path = [.session(session.id)]
+        try await draw("pad-session", RootView(), store, wide)
+        try await draw("pad-session-tall", RootView(), store, tall)
+        store.path = [.session(session.id), .review(session.id)]
+        try await draw("pad-review", RootView(), store, CGSize(width: 1366, height: 1024))
+        store.path = [.session(session.id)]
+        store.open(session.drills[1], in: session.id, isNew: false)
+        try await draw("pad-drill", RootView(), store, wide)
+        try await draw("pad-drill-tall", RootView(), store, tall)
+        try await draw("pad-gun", NavigationStack { GunView(id: store.diary.guns[0].id) }, store, wide)
+        try await draw("pad-shots", NavigationStack { ShotsView() }, store, wide)
+        try await draw("pad-targets", NavigationStack { TargetGallery() }, store, wide, light: true)
+        UserDefaults.standard.set(true, forKey: "zonesOnly")
+        defer { UserDefaults.standard.removeObject(forKey: "zonesOnly") }
+        try await draw("pad-zones", RootView(), store, wide)
+    }
+
     func testDrawPhotoTarget() async throws {
         let store = try store(sample())
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).image { context in

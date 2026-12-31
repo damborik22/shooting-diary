@@ -75,27 +75,74 @@ struct Round: ButtonStyle {
 extension View {
     /// For the first screen of a tab
     func tabRoot(_ name: String) -> some View {
-        navigationTitle(name).toolbar(.hidden, for: .navigationBar)
-            // cards slide under the clock, not over it
-            .overlay(alignment: .top) { Color.ground.frame(height: 0).background(Color.ground.ignoresSafeArea(edges: .top)) }
+        navigationTitle(name).toolbar(.hidden, for: .navigationBar).underClock()
+    }
+
+    /// Cards slide under the clock, not over it
+    func underClock() -> some View {
+        overlay(alignment: .top) { Color.ground.frame(height: 0).background(Color.ground.ignoresSafeArea(edges: .top)) }
     }
 }
 
 /// A screen of cards that scrolls
 struct Page<Content: View>: View {
     var spacing: CGFloat = 14
+    /// More for a screen with `Columns`
+    var width: CGFloat = 700
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: spacing) { content }
                 .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
-                .frame(maxWidth: 700).frame(maxWidth: .infinity)
+                .frame(maxWidth: width).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.ground)
         .font(.text(16)).foregroundStyle(Color.ink)
     }
+}
+
+/// Two parts side by side on an iPad, one below the other where there is less room or one of them is empty
+struct Columns: Layout {
+    var spacing: CGFloat = 14
+    /// Puts the second part on the left
+    var isFlipped = false
+    static let fullWidth: CGFloat = 1100
+    private let gap: CGFloat = 20
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 350
+        return CGSize(width: width, height: place(subviews, width).map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, spot) in zip(subviews, place(subviews, bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + spot.minX, y: bounds.minY + spot.minY), proposal: ProposedViewSize(spot.size))
+        }
+    }
+
+    private func place(_ subviews: Subviews, _ width: CGFloat) -> [CGRect] {
+        func height(_ view: LayoutSubview, _ width: CGFloat) -> CGFloat { view.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        let half = (width - gap) / 2
+        if width >= 690, subviews.count == 2, subviews.allSatisfy({ height($0, half) > 0 }) {
+            return subviews.indices.map { i in CGRect(x: (i == 0) == isFlipped ? half + gap : 0, y: 0, width: half, height: height(subviews[i], half)) }
+        }
+        let single = min(width, 668)
+        var y: CGFloat = 0
+        return subviews.map { view in
+            let spot = CGRect(x: (width - single) / 2, y: y, width: single, height: height(view, single))
+            if spot.height > 0 { y = spot.maxY + spacing }
+            return spot
+        }
+    }
+}
+
+/// One part of `Columns`
+struct Side<Content: View>: View {
+    var spacing: CGFloat = 14
+    @ViewBuilder var content: Content
+    var body: some View { VStack(alignment: .leading, spacing: spacing) { content } }
 }
 
 struct Card<Content: View>: View {

@@ -12,7 +12,7 @@ struct DrillView: View {
 
     var body: some View {
         if let draft = store.draft, let session = store.session(draft.sessionID) {
-            GeometryReader { space in content(draft.drill, session, isNew: draft.isNew, boardHeight: min(330, max(230, space.size.height - 395))) }
+            GeometryReader { space in content(draft.drill, session, isNew: draft.isNew, space.size) }
         } else { Color.ground }
     }
 
@@ -20,43 +20,33 @@ struct DrillView: View {
         Binding(get: { store.draft?.drill ?? Drill() }, set: { store.draft?.drill = $0 })
     }
 
-    private func content(_ d: Drill, _ session: Session, isNew: Bool, boardHeight: CGFloat) -> some View {
+    private func content(_ d: Drill, _ session: Session, isNew: Bool, _ space: CGSize) -> some View {
         let target = store.diary.target(d.targetID), number = (session.drills.firstIndex { $0.id == d.id } ?? session.drills.count) + 1
-        let taps = target?.canTap == true && !zonesOnly
-        return Page(spacing: 10) {
-            fields(d, session)
-            if target?.canTap == true {
-                Switch(options: [(false, "Klepat do terče"), (true, "Zadat zóny")], value: $zonesOnly)
-            }
-            if let target, taps {
-                TargetBoard(target: target, shots: d.shots, holeMM: store.diary.gun(store.diary.gun(of: d, in: session))?.holeMM ?? 9) { add($0) }
-                    .frame(maxHeight: boardHeight).frame(maxWidth: .infinity)
+        return Group {
+            if space.width >= 900, space.width > space.height {
+                // an iPad on its side: the target takes the whole height
+                HStack(spacing: 0) {
+                    entry(d, session, target, isLarge: true).frame(maxWidth: .infinity, maxHeight: .infinity).padding(.leading, 20).padding(.vertical, 12)
+                    Page(spacing: 12) {
+                        fields(d, session, columns: 2)
+                        modes(target)
+                        result(d, target)
+                    }
+                    .footer {
+                        VStack(spacing: 8) { again(d); done }
+                    }
+                    .frame(width: min(460, space.width * 0.37))
+                }
+                .background(Color.ground)
             } else {
-                zonePad(target)
-            }
-            Text(message(d, target)).font(.text(15)).foregroundStyle(Color.dim).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-            HStack(spacing: 4) {
-                slots(d)
-                Spacer(minLength: 4)
-                Text("\(d.points ?? 0)").font(.number(34)).contentTransition(.numericText())
-                Text(Num.count(d.points ?? 0, "bod", "body", "bodů").split(separator: "\u{a0}").last ?? "").font(.text(15)).foregroundStyle(Color.dim)
-            }
-            .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
-                Button { undo() } label: { Label("Zpět o ránu", systemImage: "arrow.uturn.backward") }
-                    .buttonStyle(Second()).disabled(d.shots.isEmpty).opacity(d.shots.isEmpty ? 0.5 : 1)
-                Button("Mimo terč") { add(Shot(zone: 0)) }.buttonStyle(Second(color: .bad))
-            }
-            if !d.jams.isEmpty || !d.photos.isEmpty {
-                Text([d.jams.isEmpty ? "" : "Závady: \(Jam.text(d.jams))", d.photos.isEmpty ? "" : Num.count(d.photos.count, "fotka", "fotky", "fotek")]
-                    .filter { !$0.isEmpty }.joined(separator: ". "))
-                    .font(.text(14)).foregroundStyle(Color.dim).frame(maxWidth: .infinity)
-            }
-        }
-        .footer {
-            HStack(spacing: 8) {
-                Button("Uložit a znovu") { finish(again: true) }.buttonStyle(Main()).disabled(d.shots.isEmpty && d.typedHits == nil)
-                Button("Hotovo") { finish(again: false) }.buttonStyle(Second()).frame(width: 112)
+                Page(spacing: 10) {
+                    fields(d, session, columns: 3)
+                    modes(target)
+                    entry(d, session, target, isLarge: false)
+                        .frame(maxHeight: isTapping(target) ? min(space.width >= 600 ? 900 : 330, max(230, space.height - 395)) : nil).frame(maxWidth: .infinity)
+                    result(d, target)
+                }
+                .footer { HStack(spacing: 8) { again(d); done.frame(width: 112) } }
             }
         }
         .navigationTitle("Drill \(number)").navigationBarTitleDisplayMode(.inline)
@@ -91,11 +81,54 @@ struct DrillView: View {
         }
     }
 
+    // MARK: Parts
+
+    private func isTapping(_ target: Target?) -> Bool { target?.canTap == true && !zonesOnly }
+
+    @ViewBuilder private func modes(_ target: Target?) -> some View {
+        if target?.canTap == true { Switch(options: [(false, "Klepat do terče"), (true, "Zadat zóny")], value: $zonesOnly) }
+    }
+
+    @ViewBuilder private func entry(_ d: Drill, _ session: Session, _ target: Target?, isLarge: Bool) -> some View {
+        if let target, isTapping(target) {
+            TargetBoard(target: target, shots: d.shots, holeMM: store.diary.gun(store.diary.gun(of: d, in: session))?.holeMM ?? 9) { add($0) }
+        } else {
+            zonePad(target, isLarge: isLarge)
+        }
+    }
+
+    @ViewBuilder private func result(_ d: Drill, _ target: Target?) -> some View {
+        Text(message(d, target)).font(.text(15)).foregroundStyle(Color.dim).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        HStack(spacing: 4) {
+            slots(d)
+            Spacer(minLength: 4)
+            Text("\(d.points ?? 0)").font(.number(34)).contentTransition(.numericText())
+            Text(Num.count(d.points ?? 0, "bod", "body", "bodů").split(separator: "\u{a0}").last ?? "").font(.text(15)).foregroundStyle(Color.dim)
+        }
+        .accessibilityElement(children: .combine)
+        HStack(spacing: 8) {
+            Button { undo() } label: { Label("Zpět o ránu", systemImage: "arrow.uturn.backward") }
+                .buttonStyle(Second()).disabled(d.shots.isEmpty).opacity(d.shots.isEmpty ? 0.5 : 1)
+            Button("Mimo terč") { add(Shot(zone: 0)) }.buttonStyle(Second(color: .bad))
+        }
+        if !d.jams.isEmpty || !d.photos.isEmpty {
+            Text([d.jams.isEmpty ? "" : "Závady: \(Jam.text(d.jams))", d.photos.isEmpty ? "" : Num.count(d.photos.count, "fotka", "fotky", "fotek")]
+                .filter { !$0.isEmpty }.joined(separator: ". "))
+                .font(.text(14)).foregroundStyle(Color.dim).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func again(_ d: Drill) -> some View {
+        Button("Uložit a znovu") { finish(again: true) }.buttonStyle(Main()).disabled(d.shots.isEmpty && d.typedHits == nil)
+    }
+
+    private var done: some View { Button("Hotovo") { finish(again: false) }.buttonStyle(Second()) }
+
     // MARK: Fields
 
-    private func fields(_ d: Drill, _ session: Session) -> some View {
+    private func fields(_ d: Drill, _ session: Session, columns: Int) -> some View {
         let names = store.diary.drillNames, distances = store.diary.distances, gun = store.diary.gun(of: d, in: session)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
             Menu {
                 ForEach(names.prefix(12), id: \.self) { name in Button(name) { store.draft?.drill.name = name } }
                 Button("Jiné…") { sheet = .details }
@@ -140,12 +173,12 @@ struct DrillView: View {
 
     // MARK: Shots
 
-    private func zonePad(_ target: Target?) -> some View {
+    private func zonePad(_ target: Target?, isLarge: Bool) -> some View {
         let zones = target?.zones ?? Array((1...10).reversed())
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
             ForEach(zones, id: \.self) { zone in
                 Button { add(Shot(zone: zone)) } label: {
-                    Text(zone == 11 ? "X" : "\(zone)").font(.number(28)).frame(maxWidth: .infinity, minHeight: zones.count > 9 ? 64 : 84)
+                    Text(zone == 11 ? "X" : "\(zone)").font(.number(28)).frame(maxWidth: .infinity, minHeight: isLarge ? 120 : zones.count > 9 ? 64 : 84)
                         .background(Color.card, in: .rect(cornerRadius: 14)).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityLabel(zone == 11 ? "Vnitřní desítka, 11 bodů" : "Zóna \(zone)")

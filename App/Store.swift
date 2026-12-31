@@ -74,7 +74,7 @@ final class Store {
                     // keep what cannot be understood, and start a new file
                     let aside = folder.appending(path: "diary-\(Int(Date().timeIntervalSince1970)).json")
                     try files.moveItem(at: file, to: aside)
-                    problem = "Uložený deník se nepodařilo přečíst. Zůstal v telefonu jako \(aside.lastPathComponent). Obnov deník ze zálohy."
+                    problem = "Uložený deník se nepodařilo přečíst. Zůstal v zařízení jako \(aside.lastPathComponent). Obnov deník ze zálohy."
                 }
             } catch {
                 isLocked = true

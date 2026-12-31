@@ -24,7 +24,7 @@ struct ShootingDiaryApp: App {
 
 enum Look: String, CaseIterable {
     case system, dark, light
-    var name: String { switch self { case .system: "Podle telefonu"; case .dark: "Tmavý"; case .light: "Světlý" } }
+    var name: String { switch self { case .system: "Podle systému"; case .dark: "Tmavý"; case .light: "Světlý" } }
     var scheme: ColorScheme? { switch self { case .system: nil; case .dark: .dark; case .light: .light } }
 }
 
@@ -93,7 +93,14 @@ private struct CurtainView: View {
 }
 
 enum Lock {
-    /// Face ID, or the phone's passcode
+    /// What this device has
+    static let name: String = {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        switch context.biometryType { case .faceID: return "Zámek Face ID"; case .touchID: return "Zámek Touch ID"; default: return "Zámek kódem" }
+    }()
+
+    /// Face ID or Touch ID, or the passcode
     static func ask(_ reason: String) async -> Bool {
         (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
     }
