@@ -6,6 +6,8 @@ struct DrillDraft: Codable, Equatable {
     var sessionID: UUID
     var drill: Drill
     var isNew: Bool
+    /// Opened by "Uložit a znovu"; left empty, it just goes away
+    var isFollowUp: Bool?
     var hasContent: Bool { !isNew || !drill.shots.isEmpty || drill.typedHits != nil || !drill.photos.isEmpty || !drill.jams.isEmpty }
 }
 
@@ -165,7 +167,7 @@ final class Store {
                 next = Drill(name: done.drill.name, distance: done.drill.distance, rounds: done.drill.rounds, gunID: done.drill.gunID,
                              ammoID: done.drill.ammoID, shooterID: done.drill.shooterID, targetID: done.drill.targetID)
             }
-            draft = DrillDraft(sessionID: done.sessionID, drill: next, isNew: true)
+            draft = DrillDraft(sessionID: done.sessionID, drill: next, isNew: true, isFollowUp: true)
         } else {
             draft = nil
             if path.last == .drill { path.removeLast() }

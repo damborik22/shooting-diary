@@ -3,19 +3,30 @@ import SwiftUI
 struct HomeView: View {
     @Environment(Store.self) private var store
     @State private var isStarting = false
+    @State private var isImporting = false
     @State private var search = ""
+    @State private var isSearching = false
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         @Bindable var store = store
         NavigationStack(path: $store.path) {
             Page {
+                Title("Deník") {
+                    if store.diary.sessions.count > 3 {
+                        Button(isSearching ? "Zrušit hledání" : "Hledat", systemImage: isSearching ? "xmark" : "magnifyingglass") { isSearching.toggle(); search = ""; isTyping = isSearching }
+                    }
+                }
+                if isSearching {
+                    TextField("Hledat", text: $search, prompt: Text("Místo, zbraň, cíl nebo datum")).focused($isTyping).autocorrectionDisabled().font(.text(17))
+                        .padding(.horizontal, 16).frame(minHeight: 50).background(Color.card, in: .rect(cornerRadius: 14))
+                }
                 Button { isStarting = true } label: { Label("Nové sezení", systemImage: "plus") }.buttonStyle(Main())
                 if store.diary.isEmpty { welcome }
                 if search.isEmpty { notices; tiles }
                 sessions
             }
-            .navigationTitle("Deník")
-            .modifier(Searchable(text: $search, isOn: store.diary.sessions.count > 3))
+            .tabRoot("Deník")
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .session(let id): SessionView(id: id)
@@ -25,12 +36,9 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $isStarting) { SessionEditor(session: store.diary.newSession(), isNew: true) }
-    }
-
-    private struct Searchable: ViewModifier {
-        @Binding var text: String
-        let isOn: Bool
-        func body(content: Content) -> some View { if isOn { content.searchable(text: $text, prompt: "Hledat místo, zbraň, cíl") } else { content } }
+        .sheet(isPresented: $isImporting) {
+            NavigationStack { DataView(close: { isImporting = false }).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zavřít") { isImporting = false } } } }
+        }
     }
 
     // MARK: Top
@@ -39,7 +47,7 @@ struct HomeView: View {
         Card(spacing: 10) {
             Text("Deník je zatím prázdný").font(.text(20, .bold))
             Text("Začni prvním sezením, nebo si načti svůj deník z Excelu. Zbraň, střelivo i terč přidáš cestou.").foregroundStyle(Color.dim)
-            Button("Načíst z Excelu") { store.tab = .more }.buttonStyle(Second())
+            Button("Načíst z Excelu") { isImporting = true }.buttonStyle(Second())
         }
     }
 

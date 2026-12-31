@@ -9,6 +9,7 @@ struct MoreView: View {
     var body: some View {
         NavigationStack {
             Page {
+                Title("Více")
                 Heading("Seznamy")
                 Card(padding: 2) {
                     link("Střelnice", count(store.diary.ranges.count)) { PlacesView() }; Line()
@@ -36,7 +37,7 @@ struct MoreView: View {
                 Text("Soustřel \u{2013} střelecký deník. Verze \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")). Deník je jen v tomto telefonu, aplikace nic nikam neposílá.")
                     .font(.text(14)).foregroundStyle(Color.dim).padding(.horizontal, 4)
             }
-            .navigationTitle("Více")
+            .tabRoot("Více")
         }
     }
 
@@ -195,6 +196,8 @@ extension UTType { static let workbook = UTType("org.openxmlformats.spreadsheetm
 
 struct DataView: View {
     @Environment(Store.self) private var store
+    /// Set when it was opened from the empty diary
+    var close: (() -> Void)?
     @State private var picking: Kind?
     @State private var isPicking = false
     @State private var found: Found?
@@ -267,6 +270,7 @@ struct DataView: View {
 
     private func replace(_ found: Found) {
         attempt("Hotovo. V deníku je \(Num.count(found.diary.sessions.count, "sezení", "sezení", "sezení")).") { try store.replace(with: found.diary, photos: found.photos) }
+        if let close, store.problem == nil { close() }
         if !found.diary.papers.isEmpty || found.diary.ranges.contains(where: { $0.to != nil }) { store.allowReminders() }
     }
 }

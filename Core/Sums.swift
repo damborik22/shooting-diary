@@ -176,9 +176,11 @@ extension Diary {
         session.lane = last?.lane
         session.indoor = last?.indoor
         session.light = last?.light ?? ""
+        // the last session may have no drills yet
+        let drill = live.filter { !$0.drills.isEmpty && (last?.gunID == nil || $0.gunID == last?.gunID) }.max { $0.date < $1.date }?.drills.last
         let lots = lots(for: session.gunID)
-        session.ammoID = lots.first { $0.id == last?.drills.last?.ammoID }?.id ?? lots.first?.id
-        session.targetID = last?.drills.last?.targetID ?? last?.targetID
+        session.ammoID = lots.first { $0.id == drill?.ammoID }?.id ?? lots.first?.id
+        session.targetID = drill?.targetID ?? last?.targetID
         return session
     }
 

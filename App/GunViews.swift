@@ -9,6 +9,7 @@ struct GunsView: View {
         let loose = store.diary.gear.filter { store.diary.gun($0.gunID) == nil }
         NavigationStack {
             Page {
+                Title("Zbraně") { Button("Přidat zbraň", systemImage: "plus") { newGun = Gun() } }
                 if store.diary.guns.isEmpty {
                     Card(spacing: 10) {
                         Text("Zatím žádná zbraň").font(.text(20, .bold))
@@ -22,8 +23,7 @@ struct GunsView: View {
                     if !loose.isEmpty { GearRows(items: loose) { gear = $0 } }
                 }
             }
-            .navigationTitle("Zbraně")
-            .toolbar { Button("Přidat zbraň", systemImage: "plus") { newGun = Gun() } }
+            .tabRoot("Zbraně")
             .navigationDestination(for: UUID.self) { GunView(id: $0) }
             .sheet(item: $newGun) { GunEditor(gun: $0) }
             .sheet(item: $gear) { GearEditor(gear: $0) }
@@ -47,7 +47,7 @@ struct GunsView: View {
             }
             if let interval = sums.interval, interval > 0 {
                 Meter(part: Double(sums.sinceCleaning) / Double(interval), color: sums.state.color)
-                Text(sums.state == .overdue ? "Čištění je o \(Num.rounds(sums.sinceCleaning - interval)) po termínu" : "Další čištění za \(Num.rounds(sums.left ?? 0))").font(.text(14)).foregroundStyle(Color.dim)
+                Text(sums.sinceCleaning == interval ? "Je čas na čištění" : sums.state == .overdue ? "Čištění je o \(Num.rounds(sums.sinceCleaning - interval)) po termínu" : "Další čištění za \(Num.rounds(sums.left ?? 0))").font(.text(14)).foregroundStyle(Color.dim)
             }
         }
         .contentShape(.rect).accessibilityElement(children: .combine)

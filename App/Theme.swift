@@ -49,6 +49,38 @@ extension Font {
     UINavigationBar.appearance().compactAppearance = bar
 }
 
+/// The top of a tab: its name and its button. The system's bar is hidden there.
+struct Title<Trailing: View>: View {
+    let text: String
+    @ViewBuilder var trailing: Trailing
+    init(_ text: String, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) { self.text = text; self.trailing = trailing() }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(text).font(.text(33, .bold)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            trailing.buttonStyle(Round())
+        }
+        .frame(minHeight: 48).padding(.leading, 4)
+    }
+}
+
+struct Round: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.labelStyle(.iconOnly).font(.system(size: 19, weight: .medium)).foregroundStyle(Color.link)
+            .frame(width: 44, height: 44).background(Color.card, in: .circle).opacity(configuration.isPressed ? 0.6 : 1).contentShape(.circle)
+    }
+}
+
+extension View {
+    /// For the first screen of a tab
+    func tabRoot(_ name: String) -> some View {
+        navigationTitle(name).toolbar(.hidden, for: .navigationBar)
+            // cards slide under the clock, not over it
+            .overlay(alignment: .top) { Color.ground.frame(height: 0).background(Color.ground.ignoresSafeArea(edges: .top)) }
+    }
+}
+
 /// A screen of cards that scrolls
 struct Page<Content: View>: View {
     var spacing: CGFloat = 14

@@ -14,7 +14,8 @@ import XCTest
     func testStartsEmptyAndRemembers() throws {
         let first = try store()
         XCTAssertTrue(first.diary.isEmpty)
-        let session = first.diary.newSession()
+        // the file keeps whole seconds
+        let session = first.diary.newSession(on: Date(timeIntervalSince1970: 1_800_000_000))
         first.put(\.sessions, session)
         first.open(Drill(rounds: 2), in: session.id, isNew: true)
         first.draft?.drill.shots = [Shot(zone: 9)]
@@ -25,6 +26,7 @@ import XCTest
         second.finishDraft(again: true)
         XCTAssertEqual(second.session(session.id)?.drills.count, 1)
         XCTAssertEqual(second.draft?.drill.shots, [])
+        XCTAssertEqual(second.draft?.isFollowUp, true)
         // nothing was written into the next one, so it leaves no trace
         second.keepDraft()
         XCTAssertEqual(try store().session(session.id)?.drills.count, 1)

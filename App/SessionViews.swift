@@ -15,7 +15,7 @@ struct SessionEditor: View {
                 HStack {
                     Text(session.code).foregroundStyle(Color.dim)
                     Spacer()
-                    DatePicker("Datum", selection: $session.date, displayedComponents: .date).labelsHidden()
+                    DatePicker("Datum", selection: $session.date, displayedComponents: .date).labelsHidden().fixedSize()
                 }
                 .padding(.horizontal, 4)
                 Heading("Místo")

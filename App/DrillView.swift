@@ -11,14 +11,16 @@ struct DrillView: View {
     enum Question { case empty, missing }
 
     var body: some View {
-        if let draft = store.draft, let session = store.session(draft.sessionID) { content(draft.drill, session, isNew: draft.isNew) } else { Color.ground }
+        if let draft = store.draft, let session = store.session(draft.sessionID) {
+            GeometryReader { space in content(draft.drill, session, isNew: draft.isNew, boardHeight: min(330, max(230, space.size.height - 395))) }
+        } else { Color.ground }
     }
 
     private var drill: Binding<Drill> {
         Binding(get: { store.draft?.drill ?? Drill() }, set: { store.draft?.drill = $0 })
     }
 
-    private func content(_ d: Drill, _ session: Session, isNew: Bool) -> some View {
+    private func content(_ d: Drill, _ session: Session, isNew: Bool, boardHeight: CGFloat) -> some View {
         let target = store.diary.target(d.targetID), number = (session.drills.firstIndex { $0.id == d.id } ?? session.drills.count) + 1
         let taps = target?.canTap == true && !zonesOnly
         return Page(spacing: 10) {
@@ -28,7 +30,7 @@ struct DrillView: View {
             }
             if let target, taps {
                 TargetBoard(target: target, shots: d.shots, holeMM: store.diary.gun(store.diary.gun(of: d, in: session))?.holeMM ?? 9) { add($0) }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxHeight: boardHeight).frame(maxWidth: .infinity)
             } else {
                 zonePad(target)
             }
@@ -187,7 +189,10 @@ struct DrillView: View {
 
     private func finish(again: Bool) {
         guard let d = store.draft?.drill else { return }
-        if d.shots.isEmpty, d.typedHits == nil { question = .empty; return }
+        if d.shots.isEmpty, d.typedHits == nil {
+            if store.draft?.isFollowUp == true, store.draft?.hasContent == false { discard() } else { question = .empty }
+            return
+        }
         if !d.shots.isEmpty, d.shots.count < d.rounds { savesAgain = again; question = .missing; return }
         save(again: again)
     }
@@ -245,8 +250,7 @@ struct TargetBoard: View {
                 }
             }
             .clipShape(.rect(cornerRadius: 16))
-            .frame(maxHeight: 330)
-            .accessibilityElement().accessibilityLabel("Terč. Pro zápis bez dotyku terče použij Zadat zóny.")
+            .accessibilityElement().accessibilityIdentifier("board").accessibilityLabel("Terč. Pro zápis bez dotyku terče použij Zadat zóny.")
     }
 
     private func shot(at point: CGPoint, _ size: CGSize) -> Shot? {

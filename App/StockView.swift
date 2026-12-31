@@ -10,6 +10,7 @@ struct StockView: View {
         let left = lots.filter { diary.left($0) > 0 }, used = lots.filter { diary.left($0) <= 0 }
         NavigationStack {
             Page {
+                Title("Sklad") { Button("Přidat nákup", systemImage: "plus") { add() } }
                 if diary.ammo.isEmpty {
                     Card(spacing: 10) {
                         Text("Sklad je prázdný").font(.text(20, .bold))
@@ -35,8 +36,7 @@ struct StockView: View {
                     }
                 }
             }
-            .navigationTitle("Sklad")
-            .toolbar { Button("Přidat nákup", systemImage: "plus") { add() } }
+            .tabRoot("Sklad")
             .sheet(item: $open) { AmmoEditor(lot: $0) }
         }
     }

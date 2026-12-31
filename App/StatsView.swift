@@ -9,6 +9,7 @@ struct StatsView: View {
         let total = diary.tally(diary.live.flatMap(\.drills).filter { !shown || $0.shooterID == nil }), averages = diary.averages(mine: shown)
         NavigationStack {
             Page {
+                Title("Statistiky")
                 if diary.sessions.isEmpty {
                     Card(spacing: 8) { Text("Zatím není co počítat").font(.text(20, .bold)); Text("Statistiky se objeví po prvním sezení.").foregroundStyle(Color.dim) }
                 }
@@ -35,7 +36,7 @@ struct StatsView: View {
                 if store.shows(.costs) { spending }
                 if store.shows(.ratings) { ratings }
             }
-            .navigationTitle("Statistiky")
+            .tabRoot("Statistiky")
         }
     }
 

@@ -14,7 +14,7 @@ targets:
     type: application
     platform: iOS
     scheme:
-      testTargets: [ShootingDiaryTests]
+      testTargets: [ShootingDiaryTests, ShootingDiaryUITests]
     sources: [App, Core]
     settings:
       base:
@@ -45,4 +45,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cz.damborik.soustrel.tests
+        GENERATE_INFOPLIST_FILE: YES
+  ShootingDiaryUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: ShootingDiary
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cz.damborik.soustrel.uitests
+        TEST_TARGET_NAME: ShootingDiary
         GENERATE_INFOPLIST_FILE: YES
