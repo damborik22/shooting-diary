@@ -7,7 +7,7 @@ struct DrillView: View {
     @State private var sheet: DrillSheet?
     @State private var question: Question?
     @State private var note = ""
-    enum DrillSheet: String, Identifiable { case details, target, signal; var id: String { rawValue } }
+    enum DrillSheet: String, Identifiable { case details, note, target, ammo, signal; var id: String { rawValue } }
     enum Question { case empty, missing }
 
     var body: some View {
@@ -54,6 +54,9 @@ struct DrillView: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .details: DrillDetails(drill: drill, session: session)
+            case .note: DrillNote(text: drill.name)
+            case .ammo:
+                AmmoEditor(lot: Ammo(code: store.diary.nextAmmoCode, bought: Date(), caliber: store.diary.gun(store.diary.gun(of: d, in: session))?.caliber ?? "")) { store.draft?.drill.ammoID = $0.id }
             case .target: TargetPicker(selected: d.targetID) { store.draft?.drill.targetID = $0 }
             case .signal: SignalView { store.draft?.drill.seconds = $0 }
             }
@@ -111,6 +114,7 @@ struct DrillView: View {
                 .buttonStyle(Second()).disabled(d.shots.isEmpty).opacity(d.shots.isEmpty ? 0.5 : 1)
             Button("Mimo terč") { add(Shot(zone: 0)) }.buttonStyle(Second(color: .bad))
         }
+        noteRow(d)
         if !d.jams.isEmpty || !d.photos.isEmpty {
             Text([d.jams.isEmpty ? "" : "Závady: \(Jam.text(d.jams))", d.photos.isEmpty ? "" : Num.count(d.photos.count, "fotka", "fotky", "fotek")]
                 .filter { !$0.isEmpty }.joined(separator: ". "))
@@ -127,12 +131,11 @@ struct DrillView: View {
     // MARK: Fields
 
     private func fields(_ d: Drill, _ session: Session, columns: Int) -> some View {
-        let names = store.diary.drillNames, distances = store.diary.distances, gun = store.diary.gun(of: d, in: session)
+        let distances = store.diary.distances, gun = store.diary.gun(of: d, in: session)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
             Menu {
-                ForEach(names.prefix(12), id: \.self) { name in Button(name) { store.draft?.drill.name = name } }
-                Button("Jiné…") { sheet = .details }
-            } label: { cell("Cvičení", d.name) }
+                ForEach(store.diary.guns.filter { $0.state != "prodaná" || $0.id == gun }) { item in Button(item.name) { choose(item.id, in: session) } }
+            } label: { cell("Zbraň", store.diary.gun(gun).map { $0.model.isEmpty ? $0.name : $0.model } ?? "") }
             Menu {
                 ForEach(distances, id: \.self) { text in Button(Drill.metres(text)) { store.draft?.drill.distance = text } }
                 Button("Jiná…") { sheet = .details }
@@ -143,9 +146,22 @@ struct DrillView: View {
             } label: { cell("Ran", "\(d.rounds)") }
             if session.dry { cell("Střelivo", "na sucho") } else {
                 Menu {
-                    ForEach(store.diary.lots(for: gun)) { lot in
-                        Button { store.draft?.drill.ammoID = lot.id } label: { Text("\(lot.title), \(Num.text(store.diary.left(lot))) ks") }
+                    let fitting = store.diary.lots(for: gun)
+                    Section(fitting.isEmpty ? "Pro \(store.diary.gun(gun)?.name ?? "zbraň") nic skladem" : store.diary.gun(gun)?.name ?? "") {
+                        ForEach(fitting) { lot in lotButton(lot) { store.draft?.drill.ammoID = lot.id } }
                     }
+                    // ammunition for another gun also changes the gun of this drill
+                    ForEach(store.diary.otherLots(for: gun), id: \.lots.first?.id) { group in
+                        Section(group.gun.map { "Pro \($0.name)" } ?? "Jiná ráže") {
+                            ForEach(group.lots) { lot in
+                                lotButton(lot) {
+                                    if let other = group.gun { store.draft?.drill.gunID = other.id == session.gunID ? nil : other.id }
+                                    store.draft?.drill.ammoID = lot.id
+                                }
+                            }
+                        }
+                    }
+                    Button("Přidat nákup…", systemImage: "plus") { sheet = .ammo }
                     Button("Bez střeliva ze skladu") { store.draft?.drill.ammoID = nil }
                 } label: { cell("Střelivo", store.diary.lot(d.ammoID)?.title ?? "") }
             }
@@ -159,6 +175,30 @@ struct DrillView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    private func lotButton(_ lot: Ammo, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text("\(lot.title), \(lot.code), \(Num.text(store.diary.left(lot))) ks") }
+    }
+
+    private func choose(_ gunID: UUID, in session: Session) {
+        store.draft?.drill.gunID = gunID == session.gunID ? nil : gunID
+        let lots = store.diary.lots(for: gunID)
+        if !session.dry, !lots.contains(where: { $0.id == store.draft?.drill.ammoID }) { store.draft?.drill.ammoID = lots.first?.id }
+    }
+
+    /// The user's own words about this drill
+    private func noteRow(_ d: Drill) -> some View {
+        Button { sheet = .note } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "pencil").foregroundStyle(Color.link)
+                Text(d.name.isEmpty ? "Přidat poznámku" : d.name).foregroundStyle(d.name.isEmpty ? Color.link : Color.ink).lineLimit(3).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .font(.text(16)).padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 46)
+            .background(Color.card, in: .rect(cornerRadius: 12)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Poznámka: \(d.name)")
     }
 
     private func cell(_ name: String, _ value: String, isLink: Bool = false) -> some View {
@@ -313,6 +353,37 @@ struct TargetBoard: View {
     }
 }
 
+/// A note in the user's own words. Earlier notes are there to be used again.
+struct DrillNote: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Binding var text: String
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        let earlier = store.diary.drillNames.filter { $0 != text }.prefix(8)
+        NavigationStack {
+            Page {
+                TextField("Poznámka", text: $text, prompt: Text("Třeba bez kolimátoru, slabá ruka…"), axis: .vertical).lineLimit(3...8).font(.text(17)).focused($isTyping)
+                    .padding(16).background(Color.card, in: .rect(cornerRadius: 14))
+                if !earlier.isEmpty {
+                    Heading("Použít znovu")
+                    Card(padding: 2) {
+                        ForEach(Array(earlier), id: \.self) { note in
+                            if note != earlier.first { Line() }
+                            Button { text = note; dismiss() } label: { Text(note).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Poznámka k drillu").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Hotovo") { dismiss() } } }
+        }
+        .onAppear { isTyping = true }
+    }
+}
+
 struct DrillDetails: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -324,7 +395,7 @@ struct DrillDetails: View {
             Form {
                 Group {
                     Section {
-                        TextRow("Cvičení", $drill.name)
+                        NoteRow("Poznámka", $drill.name)
                         TextRow("Vzdálenost (m)", $drill.distance)
                         Stepper(value: $drill.rounds, in: max(1, drill.shots.count)...500) { row("Ran", "\(drill.rounds)") }
                         NumberRow("Čas", $drill.seconds, unit: "s")
@@ -345,7 +416,7 @@ struct DrillDetails: View {
                             }
                         }
                     }
-                    Section { NoteRow("Diagnostika", $drill.diagnosis); NoteRow("Poznámky", $drill.notes) }
+                    Section { NoteRow("Diagnostika", $drill.diagnosis); NoteRow("Další poznámky", $drill.notes) }
                     Section("Fotky") { PhotoStrip(photos: $drill.photos) }
                 }
                 .listRowBackground(Color.card)
@@ -378,7 +449,7 @@ extension Ammo { var title: String { name.isEmpty ? code : name } }
 extension Diary {
     private var drillsNewestFirst: [Drill] { sessions.sorted { $0.date > $1.date }.flatMap { $0.drills.reversed() } }
 
-    /// Exercises, the last used first
+    /// Notes on drills, the last used first
     var drillNames: [String] {
         var seen = Set<String>()
         return drillsNewestFirst.map(\.name).filter { !$0.isEmpty && seen.insert($0).inserted }

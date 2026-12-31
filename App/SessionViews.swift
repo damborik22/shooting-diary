@@ -72,6 +72,11 @@ struct SessionEditor: View {
                     ForEach(store.diary.lots(for: session.gunID)) { lot in
                         Button { session.ammoID = lot.id } label: { Text("\(lot.title), \(lot.code), \(Num.text(store.diary.left(lot))) ks") }
                     }
+                    ForEach(store.diary.otherLots(for: session.gunID), id: \.lots.first?.id) { group in
+                        Section(group.gun.map { "Pro \($0.name)" } ?? "Jiná ráže") {
+                            ForEach(group.lots) { lot in Button { session.ammoID = lot.id } label: { Text("\(lot.title), \(lot.code), \(Num.text(store.diary.left(lot))) ks") } }
+                        }
+                    }
                     Button("Přidat nákup…", systemImage: "plus") { sheet = .ammo }
                     if lot != nil { Button("Bez střeliva ze skladu") { session.ammoID = nil } }
                 } label: {
@@ -202,7 +207,7 @@ struct SessionView: View {
         return HStack(spacing: 10) {
             Text("\(number)").font(.number(18)).foregroundStyle(Color.dim).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
-                Text(d.name.isEmpty ? "Drill" : d.name).font(.text(16, .semibold)).lineLimit(1)
+                Text(d.name.isEmpty ? "Drill" : d.name).font(.text(16, .semibold)).lineLimit(2)
                 if !details.isEmpty { Text(details).font(.text(14)).foregroundStyle(Color.dim).lineLimit(1) }
             }
             Spacer(minLength: 4)

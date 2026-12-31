@@ -147,11 +147,29 @@ extension Diary {
         return sums.map { ($0.key, $0.value) }.sorted { ($0.1, $1.0) > ($1.1, $0.0) }
     }
 
-    /// Lots that fit the gun and are not used up
-    func lots(for gunID: UUID?) -> [Ammo] {
-        let caliber = gun(gunID)?.caliber ?? ""
-        return ammo.filter { left($0) > 0 && (caliber.isEmpty || $0.caliber.isEmpty || $0.caliber == caliber) }
-            .sorted { ($0.bought ?? .distantPast) > ($1.bought ?? .distantPast) }
+    /// Lots that are not used up, the newest first
+    private var lotsLeft: [Ammo] { ammo.filter { left($0) > 0 }.sorted { ($0.bought ?? .distantPast) > ($1.bought ?? .distantPast) } }
+
+    /// Those that fit the gun
+    func lots(for gunID: UUID?) -> [Ammo] { lotsLeft.filter { Self.fits($0.caliber, gun(gunID)?.caliber ?? "") } }
+
+    /// The rest, with the gun that each of them is for
+    func otherLots(for gunID: UUID?) -> [(gun: Gun?, lots: [Ammo])] {
+        var rest = lotsLeft.filter { !Self.fits($0.caliber, gun(gunID)?.caliber ?? "") }, groups: [(gun: Gun?, lots: [Ammo])] = []
+        for gun in guns where gun.id != gunID && gun.state != "prodaná" && !gun.caliber.isEmpty {
+            let lots = rest.filter { Self.fits($0.caliber, gun.caliber) }
+            if !lots.isEmpty { groups.append((gun, lots)); rest.removeAll { lot in lots.contains { $0.id == lot.id } } }
+        }
+        if !rest.isEmpty { groups.append((nil, rest)) }
+        return groups
+    }
+
+    /// "223" is ".223 Rem", and "9x19" is "9 x 19 Luger", but "22" is not "223". An empty caliber fits everything.
+    static func fits(_ a: String, _ b: String) -> Bool {
+        func plain(_ text: String) -> String { String(text.lowercased().replacingOccurrences(of: ",", with: ".").filter { !$0.isWhitespace }.drop { $0 == "." }) }
+        let a = plain(a), b = plain(b), (short, long) = a.count <= b.count ? (a, b) : (b, a)
+        guard !short.isEmpty else { return true }
+        return long.hasPrefix(short) && long.dropFirst(short.count).first?.isNumber != true
     }
 
     // MARK: Statistics

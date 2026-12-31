@@ -194,6 +194,7 @@ import XCTest
         store.path = []
         try await draw("drill", NavigationStack { DrillView() }, store)
         try await draw("drill-small", NavigationStack { DrillView() }, store, small)
+        try await draw("drill-note", DrillNote(text: .constant("Bez kolimátoru")), store)
         try await draw("drill-details", DrillDetails(drill: .constant(session.drills[1]), session: session), store)
         store.draft?.drill.targetID = store.diary.targets[1].id
         try await draw("drill-light", NavigationStack { DrillView() }, store, light: true)

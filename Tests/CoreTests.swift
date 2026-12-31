@@ -238,3 +238,27 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(again.sessions.map { again.tally($0, mine: true) }, d.sessions.map { d.tally($0, mine: true) })
     }
 }
+
+final class AmmoChoiceTests: XCTestCase {
+    func testCalibers() {
+        XCTAssertTrue(Diary.fits("223", ".223 Rem"))
+        XCTAssertTrue(Diary.fits("9x19", "9 x 19 Luger"))
+        XCTAssertTrue(Diary.fits("7,62x39", "7.62x39"))
+        XCTAssertTrue(Diary.fits("", "9x19"))
+        XCTAssertFalse(Diary.fits("22", "223"))
+        XCTAssertFalse(Diary.fits("9x19", ".223"))
+    }
+
+    /// A session with a rifle that has no ammunition in stock: the pistol's is offered too, together with the pistol
+    func testAmmoForAnotherGun() {
+        var diary = Diary()
+        let rifle = Gun(code: "R", caliber: "223"), pistol = Gun(code: "P", caliber: "9x19")
+        diary.guns = [rifle, pistol]
+        diary.ammo = [Ammo(code: "N1", caliber: "9x19", count: 50), Ammo(code: "N2", caliber: "12/70", count: 10), Ammo(code: "N3", caliber: "9x19", count: 0)]
+        XCTAssertTrue(diary.lots(for: rifle.id).isEmpty)
+        let others = diary.otherLots(for: rifle.id)
+        XCTAssertEqual(others.map(\.gun?.code), ["P", nil])
+        XCTAssertEqual(others.map { $0.lots.map(\.code) }, [["N1"], ["N2"]])
+        XCTAssertEqual(diary.lots(for: pistol.id).map(\.code), ["N1"])
+    }
+}
