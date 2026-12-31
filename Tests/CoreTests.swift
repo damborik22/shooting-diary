@@ -245,6 +245,11 @@ final class AmmoChoiceTests: XCTestCase {
         XCTAssertTrue(Diary.fits("9x19", "9 x 19 Luger"))
         XCTAssertTrue(Diary.fits("7,62x39", "7.62x39"))
         XCTAssertTrue(Diary.fits("", "9x19"))
+        XCTAssertTrue(Diary.fits("223", "5.56x45"))
+        XCTAssertTrue(Diary.fits("5,56 x 45 NATO", ".223 Remington"))
+        XCTAssertTrue(Diary.fits("9 mm Luger", "9x19"))
+        XCTAssertFalse(Diary.fits("9x18", "9x19"))
+        XCTAssertFalse(Diary.fits("7.62x39", ".308 Win"))
         XCTAssertFalse(Diary.fits("22", "223"))
         XCTAssertFalse(Diary.fits("9x19", ".223"))
     }

@@ -143,7 +143,7 @@ extension Diary {
     var stock: [(caliber: String, count: Int)] {
         var sums: [String: Int] = [:]
         for lot in ammo { sums[lot.caliber, default: 0] += max(0, left(lot)) }
-        for gun in guns where !gun.caliber.isEmpty { sums[gun.caliber, default: 0] += 0 }
+        for gun in guns where !gun.caliber.isEmpty && !sums.keys.contains(where: { !$0.isEmpty && Self.fits($0, gun.caliber) }) { sums[gun.caliber] = 0 }
         return sums.map { ($0.key, $0.value) }.sorted { ($0.1, $1.0) > ($1.1, $0.0) }
     }
 
@@ -164,12 +164,16 @@ extension Diary {
         return groups
     }
 
-    /// "223" is ".223 Rem", and "9x19" is "9 x 19 Luger", but "22" is not "223". An empty caliber fits everything.
+    /// Different names for ammunition that people use in the same guns. Only for offering it; what goes into a gun is up to its owner.
+    private static let sameCalibers = [["223", "5.56"], ["308", "7.62x51"], ["9x19", "9mm", "9luger", "9para"], ["380", "9x17", "9browning"], ["32acp", "7.65x17", "7.65browning"], ["45acp", "11.43x23"]]
+
+    /// "223" is ".223 Rem" and "5.56x45", and "9x19" is "9 x 19 Luger", but "22" is not "223". An empty caliber fits everything.
     static func fits(_ a: String, _ b: String) -> Bool {
         func plain(_ text: String) -> String { String(text.lowercased().replacingOccurrences(of: ",", with: ".").filter { !$0.isWhitespace }.drop { $0 == "." }) }
-        let a = plain(a), b = plain(b), (short, long) = a.count <= b.count ? (a, b) : (b, a)
-        guard !short.isEmpty else { return true }
-        return long.hasPrefix(short) && long.dropFirst(short.count).first?.isNumber != true
+        func starts(_ long: String, _ short: String) -> Bool { long.hasPrefix(short) && long.dropFirst(short.count).first?.isNumber != true }
+        let a = plain(a), b = plain(b)
+        if a.isEmpty || b.isEmpty || starts(a, b) || starts(b, a) { return true }
+        return sameCalibers.contains { names in names.contains { starts(a, $0) } && names.contains { starts(b, $0) } }
     }
 
     // MARK: Statistics
