@@ -28,11 +28,13 @@ struct HomeView: View {
             }
             .tabRoot("Deník")
             .navigationDestination(for: Route.self) { route in
-                switch route {
+                Group { switch route {
                 case .session(let id): SessionView(id: id)
                 case .drill: DrillView()
                 case .review(let id): ReviewView(id: id)
-                }
+                } }
+                // more room, and no tab to touch by mistake
+                .toolbar(.hidden, for: .tabBar)
             }
         }
         .sheet(isPresented: $isStarting) { SessionEditor(session: store.diary.newSession(), isNew: true) }
@@ -156,7 +158,7 @@ struct HomeView: View {
         let details = [session.goal.isEmpty ? nil : place, session.dry ? "na sucho" : nil, gun, all.rounds > 0 ? Num.rounds(all.rounds) : nil].compactMap { $0 }.joined(separator: ", ")
         return HStack(spacing: 12) {
             VStack(spacing: 0) { Text(Dates.day(session.date)).font(.number(24)); Text(Dates.weekday(session.date)).font(.text(13)).foregroundStyle(Color.dim) }.frame(width: 40)
-            VStack(alignment: .leading, spacing: 2) { Text(title).font(.text(17, .semibold)).lineLimit(1); Text(details).font(.text(14)).foregroundStyle(Color.dim).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(.text(17, .semibold)).lineLimit(1); if !details.isEmpty { Text(details).font(.text(14)).foregroundStyle(Color.dim).lineLimit(1) } }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 0) {
                 if session.drills.isEmpty {

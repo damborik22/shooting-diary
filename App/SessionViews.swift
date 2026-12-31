@@ -15,7 +15,7 @@ struct SessionEditor: View {
                 HStack {
                     Text(session.code).foregroundStyle(Color.dim)
                     Spacer()
-                    DatePicker("Datum", selection: $session.date, displayedComponents: .date).labelsHidden().fixedSize()
+                    DatePicker("Datum", selection: $session.date, displayedComponents: .date).labelsHidden().font(nil).fixedSize()
                 }
                 .padding(.horizontal, 4)
                 Heading("Místo")
@@ -204,7 +204,7 @@ struct SessionView: View {
             Text("\(number)").font(.number(18)).foregroundStyle(Color.dim).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.name.isEmpty ? "Drill" : d.name).font(.text(16, .semibold)).lineLimit(1)
-                Text(details).font(.text(14)).foregroundStyle(Color.dim).lineLimit(1)
+                if !details.isEmpty { Text(details).font(.text(14)).foregroundStyle(Color.dim).lineLimit(1) }
             }
             Spacer(minLength: 4)
             Text(d.summary).font(.number(15)).foregroundStyle(d.shots.count != d.rounds && !d.shots.isEmpty ? Color.warn : Color.dim).lineLimit(1).fixedSize()
